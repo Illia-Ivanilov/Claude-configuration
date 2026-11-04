@@ -1,0 +1,64 @@
+{
+    "hooks": {
+        "PreToolUse": [
+            {
+                "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep|Bash|PowerShell",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-secrets.mjs\""
+                    }
+                ]
+            },
+            {
+                "matcher": "Bash|PowerShell",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-git.mjs\""
+                    }
+                ]
+            }
+        ],
+        "PostToolUse": [
+            {
+                "matcher": "Edit|Write|MultiEdit",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-lint.mjs\"",
+                        "timeout": 60
+                    }
+                ]
+            }
+        ],
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-check.mjs\"",
+                        "timeout": 300
+                    }
+                ]
+            }
+        ]
+    },
+    "permissions": {
+        "deny": ["Read(./.env)", "Read(./.env.local)"],
+        "ask": [
+            "Bash(pnpm *eval*)",
+            "Bash(node *eval*)",
+            "Bash(tsx *eval*)",
+            "Bash(npx *eval*)",
+            "PowerShell(pnpm *eval*)",
+            "PowerShell(node *eval*)",
+            "PowerShell(tsx *eval*)",
+            "PowerShell(npx *eval*)"
+        ]
+    },
+    "enabledPlugins": {
+        "ponytail@ponytail": true,
+        "typescript-lsp@claude-plugins-official": true
+    }
+}

@@ -1,0 +1,67 @@
+// PreToolUse(Bash|PowerShell): blocks risky git commands and enforces the project git flow.
+import { execSync } from 'node:child_process';
+import { readInput, block } from './lib.mjs';
+
+const { tool_name, tool_input = {}, cwd } = readInput();
+if (tool_name !== 'Bash' && tool_name !== 'PowerShell') process.exit(0);
+const cmd = String(tool_input.command || '');
+if (!/\bgit\b/.test(cmd)) process.exit(0);
+
+const has = (re) => re.test(cmd);
+const PROTECTED = /^(main|master|develop)$/;
+
+function currentBranch() {
+  try {
+    return execSync('git rev-parse --abbrev-ref HEAD', { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+}
+
+if (has(/--no-verify\b/)) block('Blocked: --no-verify skips checks. Fix the problem instead.');
+if (has(/\bgit\s+(-C\s+\S+\s+)?reset\s+.*--hard/)) block('Blocked: git reset --hard destroys work. Ask the user.');
+if (has(/\bgit\s+(-C\s+\S+\s+)?clean\s+(-\w*f|--force)/)) block('Blocked: git clean -f deletes untracked files. Ask the user.');
+if (has(/\bgit\s+(-C\s+\S+\s+)?(checkout\s+(--\s+)?\.|restore\s+(--\S+\s+)*\.)(\s|$)/)) block('Blocked: this would discard all local changes. Ask the user.');
+if (has(/\bgit\s+(-C\s+\S+\s+)?branch\s+(-D\b|--delete\s+--force)/)) block('Blocked: git branch -D. Ask the user.');
+if (has(/\bgit\s+(-C\s+\S+\s+)?stash\s+(drop|clear)\b/)) block('Blocked: git stash drop/clear. Ask the user.');
+if (has(/\bgit\s+(-C\s+\S+\s+)?rebase\b/)) block('Blocked: project rule is no rebase (regular merge commits). Ask the user.');
+
+const branch = currentBranch();
+
+if (has(/\bgit\s+(-C\s+\S+\s+)?push\b/)) {
+  const push = cmd.slice(cmd.search(/\bgit\s+(-C\s+\S+\s+)?push\b/)).split(/&&|\|\||;|\n/)[0];
+  if (/(^|\s)(-f|--force|--mirror|--delete|-d)(\s|$)/.test(push)) {
+    block('Blocked: force/delete push. Use --force-with-lease only after asking the user.');
+  }
+  if (/(^|\s|:)(main|master|develop)(\s|$)|refs\/heads\/(main|master|develop)/.test(push)) {
+    block('Blocked: never push to main/develop. Push your own feat/* or chore/* branch; humans merge.');
+  }
+  const refs = push.split(/\s+/).slice(2).filter((t) => !t.startsWith('-'));
+  if (refs.length <= 1 && PROTECTED.test(branch)) {
+    block(`Blocked: you are on ${branch}; pushing it is not allowed. Work on a feat/* or chore/* branch.`);
+  }
+}
+
+if (PROTECTED.test(branch) && has(/\bgit\s+(-C\s+\S+\s+)?(commit|merge|cherry-pick|revert)\b/)) {
+  block(`Blocked: do not commit or merge on ${branch}. Create a feat/* or chore/* branch first; humans merge into develop.`);
+}
+
+if (has(/\bgit\s+(-C\s+\S+\s+)?commit\b/)) {
+  let subject;
+  const heredoc = cmd.match(/<<\s*['"]?(\w+)['"]?\r?\n([^\r\n]*)/);
+  const hereString = cmd.match(/@['"]\r?\n([^\r\n]*)/); // PowerShell -m @'...'@
+  const msg = cmd.match(/(?:-m|--message)[ =]\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/);
+  if (heredoc) subject = heredoc[2].trim();
+  else if (hereString) subject = hereString[1].trim();
+  else if (msg) subject = (msg[1] ?? msg[2] ?? '').split(/\r?\n/)[0].trim();
+  if (subject) {
+    const m = subject.match(/^(feat|fix|docs|chore|refactor|test|perf|build|ci|style|revert)(\([\w\-\/.]+\))?!?: \S/);
+    if (!m) {
+      block(`Blocked: commit subject must be Conventional Commits, e.g. "feat(search): tsvector migration (S3-T12)". Got: "${subject}"`);
+    }
+    if (/^(feat|fix|refactor|test|perf)\b/.test(subject) && !/\(S\d+-T\d+\)\s*$/.test(subject)) {
+      block(`Blocked: feat/fix/refactor/test/perf commits need the task id at the end, e.g. "(S3-T12)". Got: "${subject}"`);
+    }
+    if (subject.length > 100) block('Blocked: commit subject is longer than 100 characters.');
+  }
+}

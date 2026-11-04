@@ -1,0 +1,22 @@
+# dependencies and build output
+node_modules/
+.next/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# secrets – only .env.example is committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# local data and logs
+*.log
+.DS_Store
+Thumbs.db
+
+# local Claude Code settings
+.claude/settings.local.json
