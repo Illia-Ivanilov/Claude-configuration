@@ -12,7 +12,7 @@ Process:
 2. Locate relevant code with LSP, Grep/Glob for text; use Context7 for current library APIs (if it is not connected, say so).
 3. Make the smallest change that does the job. Reuse what exists.
 4. Add tests where there is logic (see `docs/guidelines/testing.md`); pure markup and styling need none.
-5. Run `pnpm lint && pnpm typecheck && pnpm test` (whatever exists); fix failures.
+5. Run the check command from `CLAUDE.md` (Commands); fix failures.
 6. Commit once: `type(scope): message`. Tick the item in `docs/PLAN.md`.
 
 Rules:

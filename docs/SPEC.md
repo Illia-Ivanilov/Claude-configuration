@@ -11,4 +11,4 @@ Replace this file with the real spec. The agents and skills expect:
 
 | Stage | Requirements | Transition criterion |
 |-------|--------------|----------------------|
-| 0     | setup        | `pnpm lint && pnpm typecheck && pnpm test` green |
+| 0     | setup        | check command from CLAUDE.md green |

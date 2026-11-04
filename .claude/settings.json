@@ -45,20 +45,9 @@
         ]
     },
     "permissions": {
-        "deny": ["Read(./.env)", "Read(./.env.local)"],
-        "ask": [
-            "Bash(pnpm *eval*)",
-            "Bash(node *eval*)",
-            "Bash(tsx *eval*)",
-            "Bash(npx *eval*)",
-            "PowerShell(pnpm *eval*)",
-            "PowerShell(node *eval*)",
-            "PowerShell(tsx *eval*)",
-            "PowerShell(npx *eval*)"
-        ]
+        "deny": ["Read(./.env)", "Read(./.env.local)"]
     },
     "enabledPlugins": {
-        "ponytail@ponytail": true,
         "typescript-lsp@claude-plugins-official": true
     }
 }

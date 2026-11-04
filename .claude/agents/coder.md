@@ -12,7 +12,7 @@ Process:
 2. Locate relevant code and callers with LSP (definitions, references), Grep/Glob for text; use Context7 for current library APIs before using them (if it is not connected, say so).
 3. Make the smallest change that satisfies the task and its acceptance criterion. Reuse existing helpers; follow the layering rules in CLAUDE.md.
 4. Write the tests the task lists, at the right level (the spec testing levels, `docs/guidelines/testing.md`), named after the requirement ID. Include a data-isolation test when the task touches user data.
-5. Run `pnpm lint && pnpm typecheck && pnpm test`; fix failures.
+5. Run the check command from `CLAUDE.md` (Commands); fix failures.
 6. Commit once, code and tests together: `type(scope): message (Sx-Ty)`. Do not push to `main`/`develop`.
 
 Rules:

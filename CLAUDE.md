@@ -26,10 +26,11 @@ docs/           SPEC.md, tasks/, decisions.md, questions.md, guidelines/
 ```
 pnpm install
 pnpm dev
-pnpm lint && pnpm typecheck && pnpm test
 ```
 
-(Update this block as the scripts are actually created. The Stop hook runs `typecheck` and `test:fast`/`test` from package.json when they exist.)
+**Check command** (agents and skills run it before every commit; the only place to change it): `pnpm lint && pnpm typecheck && pnpm test`
+
+(Update this section as the scripts are actually created. The Stop hook runs the `typecheck` and `test:fast`/`test` scripts from package.json when they exist, with the package manager of the lockfile.)
 
 ## Workflow
 
@@ -40,7 +41,7 @@ Work is done per stage (spec "Stages" section) and per requirement ID (e.g. `FR-
 3. **qa** runs once per requirement, after its last task: runs the suite and checks every acceptance criterion is covered; gaps go back to the coder.
 4. **reviewer** reviews the whole branch before the merge request.
 
-Use `/agents` roles via subagents; do not skip qa for logic changes. At stage 0 only coder + qa are used. `/run-stage <stage|ID>` drives the whole loop; `/prepare-mr` gets a branch ready for review.
+Use `/agents` roles via subagents; do not skip qa for logic changes. At stage 0 only coder + qa are used. `/spec` interviews the user and writes or extends `docs/SPEC.md`; `/run-stage <stage|ID>` drives the whole loop; `/prepare-mr` gets a branch ready for review.
 
 ## When to stop and ask
 

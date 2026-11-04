@@ -77,6 +77,21 @@ if ((tool_name === 'Bash' || tool_name === 'PowerShell') && typeof tool_input.co
           'Agents must not see secrets; check variable names in .env.example or ask the user.',
       );
     }
+    // Recursive searches that ignore .gitignore read .env files too (the Grep tool and plain rg skip them).
+    const RECURSIVE_SEARCH = [
+      /\b[ef]?grep\b[^|;&\n]*\s(-\w*[rR]\w*|--recursive|--dereference-recursive)\b/,
+      /\bfindstr\b[^|;&\n]*\s\/s\b/i,
+      /\b(Select-String|sls)\b/i.test(cmd) && /-Recurse\b|\s-r\b/i,
+      /\brg\b[^|;&\n]*\s(-u+|--no-ignore\S*)(\s|$)/,
+      /\bgit\s+grep\b[^|;&\n]*--(untracked|no-index)\b/,
+    ].filter(Boolean);
+    const excludesEnv = /--exclude(-dir)?[=\s]+['"]?\.env/.test(cmd);
+    if (!excludesEnv && RECURSIVE_SEARCH.some((re) => re.test(cmd))) {
+      block(
+        'Blocked: this recursive search also reads .env and other secret files. ' +
+          "Use the Grep tool or plain rg (they respect .gitignore), or add --exclude='.env*'.",
+      );
+    }
   }
 }
 

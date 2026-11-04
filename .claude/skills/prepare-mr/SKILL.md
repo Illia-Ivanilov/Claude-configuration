@@ -17,13 +17,7 @@ Get the current branch ready for review by the reviewer agent, the user and team
 
 ## 2. Checks
 
-Run, and show results briefly:
-
-```
-pnpm lint
-pnpm typecheck
-pnpm test
-```
+Run the check command from `CLAUDE.md` (Commands) and show results briefly.
 
 If a script does not exist yet (early stage 0), say so and skip it; do not invent replacements. Do not run paid evals or real external API calls. If anything fails, stop and report; do not weaken tests or lint rules to get green.
 

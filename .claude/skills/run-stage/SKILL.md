@@ -47,7 +47,7 @@ Stop and ask the user, instead of choosing silently, when: the spec is unclear o
 
 ## 5. Review (checkpoint C – from stage 1)
 
-- After the last task: run `pnpm lint && pnpm typecheck && pnpm test`.
+- After the last task: run the check command from `CLAUDE.md`.
 - Delegate to `reviewer` for the whole branch. Blockers go back to `coder` (then qa again). Show the user the remaining Should fix / Nit items.
 
 ## 6. Hand off (checkpoint D – user merges)

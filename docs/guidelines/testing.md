@@ -8,4 +8,4 @@
 - Tests must be deterministic: fixed clock, no network, no shared state between tests.
 - A bug fix starts with a failing test that reproduces it.
 - Never delete or weaken a test to get green; if a test is wrong, say why.
-- Before a commit: `pnpm lint && pnpm typecheck && pnpm test` must pass.
+- Before a commit: the check command from `CLAUDE.md` must pass.

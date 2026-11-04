@@ -21,11 +21,14 @@ const status = spawnSync('git status --porcelain -uall', { cwd: root, shell: tru
 const changed = (status.stdout || '').split(/\r?\n/).filter((l) => /\.(ts|tsx|js|jsx|mjs|prisma)$/.test(l.trim()));
 if (changed.length === 0) process.exit(0);
 
+const LOCKFILES = { 'pnpm-lock.yaml': 'pnpm', 'yarn.lock': 'yarn', 'bun.lock': 'bun', 'bun.lockb': 'bun' };
+const pm = Object.entries(LOCKFILES).find(([f]) => fs.existsSync(path.join(root, f)))?.[1] ?? 'npm';
+
 const steps = [scripts.typecheck && 'typecheck', scripts['test:fast'] ? 'test:fast' : scripts.test && 'test'].filter(Boolean);
 for (const name of steps) {
-  const r = spawnSync(`pnpm run ${name}`, { cwd: root, shell: true, encoding: 'utf8', timeout: 240000 });
+  const r = spawnSync(`${pm} run ${name}`, { cwd: root, shell: true, encoding: 'utf8', timeout: 240000 });
   if (r.status !== 0) {
     const out = `${r.stdout || ''}\n${r.stderr || ''}`.trim();
-    block(`"pnpm run ${name}" failed. Fix it before finishing:\n${out.slice(-3000)}`);
+    block(`"${pm} run ${name}" failed. Fix it before finishing:\n${out.slice(-3000)}`);
   }
 }

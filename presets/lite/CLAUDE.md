@@ -22,13 +22,15 @@ docs/           PLAN.md, decisions.md, guidelines/
 ```
 pnpm install
 pnpm dev
-pnpm lint && pnpm typecheck && pnpm test
 ```
 
-(Update this block as the scripts are actually created. The Stop hook runs `typecheck` and `test:fast`/`test` from package.json when they exist.)
+**Check command** (run before every commit; the only place to change it): `pnpm lint && pnpm typecheck && pnpm test` (whatever scripts exist)
+
+(Update this section as the scripts are actually created. The Stop hook runs the `typecheck` and `test:fast`/`test` scripts from package.json when they exist, with the package manager of the lockfile.)
 
 ## Workflow
 
+- `/spec` interviews the user and writes or extends `docs/PLAN.md`.
 - Work on one item from `docs/PLAN.md` at a time; tick it off when done.
 - Small changes: do them directly. Larger ones: the **coder** subagent implements, the **reviewer** subagent checks before deploy/merge.
 - Commits: Conventional Commits, e.g. `feat(projects): add project cards`. Committing on `main` is fine; branches are optional.

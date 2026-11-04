@@ -62,11 +62,21 @@ function walk(dir) {
 walk(root);
 
 fs.writeFileSync(path.join(root, 'README.md'), `# ${name}\n`);
+fs.rmSync(path.join(root, 'test.mjs'), { force: true }); // template self-test, not needed in projects
 fs.rmSync(fileURLToPath(import.meta.url));
 
 if (freshGit) {
   fs.rmSync(path.join(root, '.git'), { recursive: true, force: true });
   execSync('git init -q -b main', { cwd: root, stdio: 'inherit' });
+}
+// First commit on main, so branches can be cut from it; hard works on develop (Claude may not commit on main/develop).
+const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+git(['add', '-A']);
+const commit = git(['commit', '-q', '-m', `chore: set up Claude Code (${preset} preset)`]);
+if (commit.status !== 0) {
+  console.log(`\nInitial commit failed – commit manually:\n${(commit.stderr || commit.stdout).trim()}`);
+} else if (preset === 'hard') {
+  git(['switch', '-q', '-c', 'develop']);
 }
 
 console.log(`\nDone: "${name}" set up with the ${preset} preset.`);

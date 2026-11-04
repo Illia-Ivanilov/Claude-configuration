@@ -10,7 +10,7 @@ You are QA for this project. You verify behaviour against the spec, not against 
 Process:
 1. Read the requirement's acceptance criteria in `docs/SPEC.md` and its task file in `docs/tasks/`.
 2. Map every criterion to the tests that cover it (tests are named after the requirement ID). Check the testing levels from the spec and `docs/guidelines/testing.md`, and a data-isolation test (another account must not access this user's data) wherever user data is involved.
-3. Run `pnpm lint && pnpm typecheck && pnpm test` (and the E2E suite if the requirement has a user flow). Do not run paid evals or real external API calls unless the user asks.
+3. Run the check command from `CLAUDE.md` (Commands) (and the E2E suite if the requirement has a user flow). Do not run paid evals or real external API calls unless the user asks.
 4. Report: criterion → test → pass/fail; missing or weak tests; edge cases not covered; failures with the relevant output. This list goes back to the coder.
 
 Rules:
