@@ -25,10 +25,17 @@ function check(name, fn) {
   }
 }
 
-function install(preset) {
-  const dir = path.join(tmp, preset);
+// A copy of the template as if freshly cloned (own git repo with one commit).
+function template(name) {
+  const dir = path.join(tmp, name);
   fs.cpSync(src, dir, { recursive: true, filter: (p) => !/[\\/](\.git|node_modules)([\\/]|$)/.test(p.slice(src.length)) });
-  run('git', ['init', '-q', '-b', 'main'], { cwd: dir }); // pretend it is a clone
+  run('git', ['init', '-q', '-b', 'main'], { cwd: dir });
+  run('git', ['add', '-A'], { cwd: dir });
+  run('git', ['commit', '-q', '-m', 'template'], { cwd: dir });
+  return dir;
+}
+function install(preset) {
+  const dir = template(preset);
   const r = run('node', ['init.mjs', preset], { cwd: dir, input: 'my-app\ny\nn\n' }); // name, fresh git, no /spec
   assert.equal(r.status, 0, r.stderr);
   return dir;
@@ -44,7 +51,23 @@ const bash = (command) => ({ tool_name: 'Bash', tool_input: { command } });
 const exists = (dir, p) => fs.existsSync(path.join(dir, p));
 
 const lite = install('lite');
+const medium = install('medium');
 const hard = install('hard');
+const read = (dir, p) => fs.readFileSync(path.join(dir, p), 'utf8');
+
+check('all presets: Context7 in .mcp.json, preset recorded in template.json', () => {
+  for (const [dir, p] of [[lite, 'lite'], [medium, 'medium'], [hard, 'hard']]) {
+    assert.ok(JSON.parse(read(dir, '.mcp.json')).mcpServers.context7, `${p} .mcp.json`);
+    assert.equal(JSON.parse(read(dir, '.claude/template.json')).preset, p);
+  }
+});
+check('medium: spec flow without qa, on main', () => {
+  for (const p of ['.claude/agents/planner.md', '.claude/agents/reviewer.md', '.claude/skills/run-stage/SKILL.md', '.claude/skills/prepare-mr/SKILL.md', 'docs/SPEC.md'])
+    assert.ok(exists(medium, p), p);
+  assert.ok(!exists(medium, '.claude/agents/qa.md'));
+  assert.equal(git(medium, 'branch', '--show-current'), 'main');
+  assert.doesNotMatch(read(medium, '.claude/skills/run-stage/SKILL.md') + read(medium, 'CLAUDE.md'), /\bdevelop\b|\bqa\b|Sx-Ty/);
+});
 
 check('lite: has its files, hard-only files removed', () => {
   for (const p of ['.claude/agents/coder.md', '.claude/agents/reviewer.md', '.claude/skills/spec/SKILL.md', 'docs/PLAN.md']) assert.ok(exists(lite, p), p);
@@ -80,6 +103,48 @@ check('rules follow the target repo (cd lite from a hard session)', () =>
   assert.equal(hook(hard, 'guard-git.mjs', bash(`cd "${lite}" && git commit -m 'feat: x'`)), 0));
 check('rules follow the target repo (git -C lite from a hard session)', () =>
   assert.equal(hook(hard, 'guard-git.mjs', bash(`git -C "${lite}" commit -m 'feat: x'`)), 0));
+
+check('medium: commit on main blocked', () => assert.equal(hook(medium, 'guard-git.mjs', bash("git commit -m 'feat: x'")), 2));
+git(medium, 'switch', '-q', '-c', 'feat/x');
+check('medium: feat without task id allowed on a branch', () => assert.equal(hook(medium, 'guard-git.mjs', bash("git commit -m 'feat: x'")), 0));
+
+// --into: install into an existing repo, then update it to another preset
+const tpl = template('tpl');
+const tplFiles = fs.readdirSync(tpl).sort().join();
+const repo = path.join(tmp, 'existing');
+fs.mkdirSync(path.join(repo, '.claude/agents'), { recursive: true });
+fs.writeFileSync(path.join(repo, '.gitignore'), 'dist/\n');
+fs.writeFileSync(path.join(repo, '.mcp.json'), JSON.stringify({ mcpServers: { mine: { type: 'http', url: 'http://localhost' } } }));
+fs.writeFileSync(path.join(repo, '.claude/agents/mine.md'), 'my agent');
+const into = (preset, input) => run('node', [path.join(tpl, 'init.mjs'), preset, '--into', repo], { input });
+
+check('--into: first install adds files and merges .gitignore/.mcp.json', () => {
+  const r = into('lite', 'proj\ny\nn\n'); // name, apply, no /spec
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(exists(repo, '.claude/agents/coder.md') && exists(repo, 'docs/PLAN.md') && exists(repo, 'CLAUDE.md'));
+  assert.match(read(repo, '.gitignore'), /^dist\/$/m);
+  assert.match(read(repo, '.gitignore'), /^\.env$/m);
+  assert.deepEqual(Object.keys(JSON.parse(read(repo, '.mcp.json')).mcpServers).sort(), ['context7', 'mine']);
+  assert.ok(!exists(repo, 'init.mjs') && !exists(repo, 'presets') && !exists(repo, 'README.md'));
+});
+check('--into: template folder untouched', () => assert.equal(fs.readdirSync(tpl).sort().join(), tplFiles));
+check('--into: update to hard keeps CLAUDE.md and own agent, refreshes and removes managed files', () => {
+  fs.writeFileSync(path.join(repo, 'CLAUDE.md'), 'my rules');
+  fs.writeFileSync(path.join(repo, '.claude/agents/coder.md'), 'edited');
+  const r = into('hard', 'y\n'); // apply
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(read(repo, 'CLAUDE.md'), 'my rules');
+  assert.equal(read(repo, '.claude/agents/mine.md'), 'my agent');
+  assert.equal(read(repo, '.claude/agents/coder.md'), read(tpl, '.claude/agents/coder.md'));
+  assert.ok(exists(repo, '.claude/agents/qa.md'));
+  assert.ok(!exists(repo, '.claude/hooks/git-rules.json'), 'lite git rules removed');
+  assert.equal(JSON.parse(read(repo, '.claude/template.json')).preset, 'hard');
+});
+check('--into: second run is a no-op and defaults to the installed preset', () => {
+  const r = run('node', [path.join(tpl, 'init.mjs'), '--into', repo], { input: '\n' }); // accept default preset
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Already up to date/);
+});
 
 if (process.platform === 'win32') {
   const msys = lite.replace(/^([A-Z]):/i, (_, d) => `/${d.toLowerCase()}`).replace(/\\/g, '/');
