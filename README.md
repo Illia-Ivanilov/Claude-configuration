@@ -17,14 +17,26 @@ Reusable Claude Code setup for spec-driven TypeScript projects: subagents, skill
 | `.claude/settings.json` | Wires the hooks, denies `.env` reads, asks before `*eval*` commands, enables plugins |
 | `docs/` | `SPEC.md` stub, `tasks/`, `decisions.md`, `questions.md`, `guidelines/` |
 
+## Presets
+
+| Preset | For | What you get |
+|--------|-----|--------------|
+| `lite` | portfolio, landing, small apps | `coder` + `reviewer`, short `docs/PLAN.md`, commits on `main` allowed, no task ids, no stages/skills |
+| `hard` | spec-driven projects, teams | everything above the table: SPEC, stages, 4 agents, `/run-stage`, `/prepare-mr`, protected `main`/`develop`, `(Sx-Ty)` in commits |
+
+The repo root is the `hard` preset; `presets/lite/` is an overlay (files copied over the root, `remove.txt` lists what to delete). Git rules per preset live in `.claude/hooks/git-rules.json` (`protected` branches, `requireTaskId`).
+
 ## Use in a new project
 
 ```bash
 git clone https://github.com/Illia-Ivanilov/Claude-configuration.git my-project
-cd my-project && rm -rf .git && git init
+cd my-project
+node init.mjs
 ```
 
-Or copy `.claude/`, `CLAUDE.md`, `docs/`, `.gitignore`, `.gitattributes` into an existing repo.
+`init.mjs` asks for the preset (or pass it: `node init.mjs lite`), the project name and whether to start a fresh git history, then applies the preset and deletes itself and `presets/`.
+
+To add a preset: create `presets/<name>/` with the files that differ and an optional `remove.txt`, and add a line to `PRESETS` in `init.mjs`.
 
 Then:
 

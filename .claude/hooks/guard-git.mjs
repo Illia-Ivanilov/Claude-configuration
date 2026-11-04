@@ -1,6 +1,17 @@
 // PreToolUse(Bash|PowerShell): blocks risky git commands and enforces the project git flow.
+import fs from 'node:fs';
+import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { readInput, block } from './lib.mjs';
+import { readInput, block, projectDir } from './lib.mjs';
+
+// Per-preset overrides live in git-rules.json next to this file (optional).
+const rules = { protected: ['main', 'master', 'develop'], requireTaskId: true };
+try {
+  Object.assign(rules, JSON.parse(fs.readFileSync(path.join(projectDir(), '.claude/hooks/git-rules.json'), 'utf8')));
+} catch {
+  // no overrides - defaults
+}
+const NAMES = rules.protected.join('|') || '(?!)'; // (?!) never matches: nothing protected
 
 const { tool_name, tool_input = {}, cwd } = readInput();
 if (tool_name !== 'Bash' && tool_name !== 'PowerShell') process.exit(0);
@@ -8,7 +19,7 @@ const cmd = String(tool_input.command || '');
 if (!/\bgit\b/.test(cmd)) process.exit(0);
 
 const has = (re) => re.test(cmd);
-const PROTECTED = /^(main|master|develop)$/;
+const PROTECTED = new RegExp(`^(${NAMES})$`);
 
 function currentBranch() {
   try {
@@ -33,8 +44,8 @@ if (has(/\bgit\s+(-C\s+\S+\s+)?push\b/)) {
   if (/(^|\s)(-f|--force|--mirror|--delete|-d)(\s|$)/.test(push)) {
     block('Blocked: force/delete push. Use --force-with-lease only after asking the user.');
   }
-  if (/(^|\s|:)(main|master|develop)(\s|$)|refs\/heads\/(main|master|develop)/.test(push)) {
-    block('Blocked: never push to main/develop. Push your own feat/* or chore/* branch; humans merge.');
+  if (new RegExp(`(^|\\s|:)(${NAMES})(\\s|$)|refs/heads/(${NAMES})`).test(push)) {
+    block(`Blocked: never push to ${rules.protected.join('/')}. Push your own feat/* or chore/* branch; humans merge.`);
   }
   const refs = push.split(/\s+/).slice(2).filter((t) => !t.startsWith('-'));
   if (refs.length <= 1 && PROTECTED.test(branch)) {
@@ -59,7 +70,7 @@ if (has(/\bgit\s+(-C\s+\S+\s+)?commit\b/)) {
     if (!m) {
       block(`Blocked: commit subject must be Conventional Commits, e.g. "feat(search): tsvector migration (S3-T12)". Got: "${subject}"`);
     }
-    if (/^(feat|fix|refactor|test|perf)\b/.test(subject) && !/\(S\d+-T\d+\)\s*$/.test(subject)) {
+    if (rules.requireTaskId && /^(feat|fix|refactor|test|perf)\b/.test(subject) && !/\(S\d+-T\d+\)\s*$/.test(subject)) {
       block(`Blocked: feat/fix/refactor/test/perf commits need the task id at the end, e.g. "(S3-T12)". Got: "${subject}"`);
     }
     if (subject.length > 100) block('Blocked: commit subject is longer than 100 characters.');
