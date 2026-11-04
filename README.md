@@ -8,6 +8,7 @@ Reusable Claude Code setup for spec-driven TypeScript projects: subagents, skill
 |------|---------|
 | `CLAUDE.md` | Project instructions template – fill the `{{…}}` placeholders |
 | `.claude/agents/` | `planner` (opus) → `coder` (sonnet) → `qa` (sonnet) → `reviewer` (opus) |
+| `.claude/skills/spec` | `/spec [idea]` – interviews you in rounds (with suggested answers) until there is enough to build, then writes `docs/SPEC.md` (lite: `docs/PLAN.md`) and fills `CLAUDE.md` |
 | `.claude/skills/run-stage` | `/run-stage <stage\|ID>` – runs the whole plan → code → qa → review loop with human checkpoints |
 | `.claude/skills/prepare-mr` | `/prepare-mr [--create]` – checks, commit/diff validation, MR text |
 | `.claude/hooks/guard-secrets.mjs` | Blocks reading/writing `.env*`, keys, and commands that dump env vars |
@@ -34,7 +35,7 @@ cd my-project
 node init.mjs
 ```
 
-`init.mjs` asks for the preset (or pass it: `node init.mjs lite`), the project name and whether to start a fresh git history, then applies the preset and deletes itself and `presets/`.
+`init.mjs` asks for the preset (or pass it: `node init.mjs lite`), the project name and whether to start a fresh git history, then applies the preset and deletes itself and `presets/`. Finally it offers to start Claude Code with `/spec`, which asks about the project and writes the spec; you can also run `/spec` later (re-running it fills gaps in an existing spec).
 
 To add a preset: create `presets/<name>/` with the files that differ and an optional `remove.txt`, and add a line to `PRESETS` in `init.mjs`.
 

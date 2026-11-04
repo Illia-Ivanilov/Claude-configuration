@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline/promises';
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -33,6 +33,7 @@ if (!PRESETS[preset]) {
 }
 const name = await ask('Project name', path.basename(root));
 const freshGit = /^y/i.test(await ask("Start a fresh git history (drops the template's .git)?", 'y'));
+const startSpec = /^y/i.test(await ask('Start Claude now to describe the project and write the spec (/spec)?', 'y'));
 rl.close();
 
 // Apply the preset overlay: copy its files over the base (= hard), then delete what it lists in remove.txt.
@@ -69,4 +70,11 @@ if (freshGit) {
 }
 
 console.log(`\nDone: "${name}" set up with the ${preset} preset.`);
-console.log('Next: fill the remaining {{…}} placeholders in CLAUDE.md' + (preset === 'lite' ? ' and docs/PLAN.md.' : ' and replace docs/SPEC.md with your spec.'));
+const doc = preset === 'lite' ? 'docs/PLAN.md' : 'docs/SPEC.md';
+if (startSpec) {
+  // The interview needs the terminal, so Claude gets our stdio.
+  const r = spawnSync('claude', ['/spec'], { cwd: root, stdio: 'inherit', shell: true });
+  if (r.status === 0) process.exit(0);
+  console.log('\nClaude Code exited with an error or is not installed (`npm i -g @anthropic-ai/claude-code`).');
+}
+console.log(`Next: run \`claude\` here and type /spec – it interviews you and writes ${doc} and CLAUDE.md.`);
