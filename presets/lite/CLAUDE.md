@@ -5,6 +5,7 @@
 ## Hard constraints
 
 - Never read, write or print real secrets: `.env`, `.env.*` (except `.env.example`), key files. Secrets only come from environment variables.
+- Commits and PR descriptions carry no AI attribution: no `Co-Authored-By: Claude`, no "Generated with Claude Code" lines. The author is the human git user.
 - No new dependency without asking the user.
 - Keep it simple: no abstractions, config or scaffolding the plan does not need.
 

@@ -6,6 +6,7 @@
 
 <!-- Replace with the project's non-negotiable rules. Defaults that fit most projects: -->
 - Never read, write or print real secrets: `.env`, `.env.*` (except `.env.example`), key files. Secrets only come from environment variables.
+- Commits and PR descriptions carry no AI attribution: no `Co-Authored-By: Claude`, no "Generated with Claude Code" lines. The author is the human git user.
 - UI texts and user-facing errors are in {{UI_LANGUAGE}}, kept in resource files (not in components). Code, comments, commits, docs are English.
 - Thresholds, limits, prices and other tunables are configuration, never hardcoded.
 - Do not implement anything the spec marks "after MVP" / out of scope.

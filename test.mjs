@@ -34,9 +34,9 @@ function template(name) {
   run('git', ['commit', '-q', '-m', 'template'], { cwd: dir });
   return dir;
 }
-function install(preset) {
-  const dir = template(preset);
-  const r = run('node', ['init.mjs', preset], { cwd: dir, input: 'my-app\ny\nn\n' }); // name, fresh git, no /spec
+function install(preset, profile = 'web') {
+  const dir = template(preset + profile);
+  const r = run('node', ['init.mjs', preset, '--profile=' + profile], { cwd: dir, input: 'my-app\ny\nn\n' }); // name, fresh git, no /spec
   assert.equal(r.status, 0, r.stderr);
   return dir;
 }
@@ -60,6 +60,25 @@ check('all presets: Context7 in .mcp.json, preset recorded in template.json', ()
     assert.ok(JSON.parse(read(dir, '.mcp.json')).mcpServers.context7, `${p} .mcp.json`);
     assert.equal(JSON.parse(read(dir, '.claude/template.json')).preset, p);
   }
+});
+check('profiles: web keeps UI plugins and the Playwright qa step', () => {
+  const s = JSON.parse(read(hard, '.claude/settings.json'));
+  assert.ok(s.enabledPlugins['impeccable@impeccable'] && s.enabledPlugins['typescript-lsp@claude-plugins-official']);
+  assert.match(read(hard, '.claude/agents/qa.md'), /playwright/);
+  assert.equal(JSON.parse(read(hard, '.claude/template.json')).profile, 'web');
+  assert.ok(!exists(hard, 'profiles'));
+});
+check('profiles: generic drops web plugins, pnpm, Playwright and TypeScript text', () => {
+  const g = install('hard', 'generic');
+  const s = JSON.parse(read(g, '.claude/settings.json'));
+  assert.deepEqual(Object.keys(s.enabledPlugins), ['security-guidance@claude-plugins-official']);
+  assert.ok(!s.extraKnownMarketplaces || !Object.keys(s.extraKnownMarketplaces).length);
+  assert.ok(!s.permissions.allow.some((a) => a.includes('pnpm')) && s.permissions.allow.includes('mcp__context7__*'));
+  const text = read(g, '.claude/agents/qa.md') + read(g, 'CLAUDE.md') + read(g, 'docs/guidelines/coding.md');
+  assert.doesNotMatch(text, /playwright|pnpm|TypeScript/i);
+  assert.match(read(g, 'CLAUDE.md'), /\{\{CHECK_COMMAND\}\}/);
+  assert.match(read(g, '.claude/agents/qa.md'), /^4\. Report/m);
+  assert.equal(JSON.parse(read(g, '.claude/template.json')).profile, 'generic');
 });
 check('medium: spec flow without qa, on main', () => {
   for (const p of ['.claude/agents/planner.md', '.claude/agents/reviewer.md', '.claude/skills/run-stage/SKILL.md', '.claude/skills/prepare-mr/SKILL.md', 'docs/SPEC.md'])
@@ -91,6 +110,8 @@ check('hard: one commit, on develop', () => {
 
 // guard-git
 check('lite: feat commit on main allowed', () => assert.equal(hook(lite, 'guard-git.mjs', bash("git commit -m 'feat: hero'")), 0));
+check('lite: commit with Co-Authored-By Claude blocked', () =>
+  assert.equal(hook(lite, 'guard-git.mjs', bash('git commit -m "feat: hero" -m "Co-Authored-By: Claude <noreply@anthropic.com>"')), 2));
 check('lite: force push blocked', () => assert.equal(hook(lite, 'guard-git.mjs', bash('git push --force')), 2));
 check('hard: commit on develop blocked', () => assert.equal(hook(hard, 'guard-git.mjs', bash("git commit -m 'chore: x'")), 2));
 check('hard: push origin HEAD on develop blocked', () => assert.equal(hook(hard, 'guard-git.mjs', bash('git push origin HEAD')), 2));
@@ -116,7 +137,7 @@ fs.mkdirSync(path.join(repo, '.claude/agents'), { recursive: true });
 fs.writeFileSync(path.join(repo, '.gitignore'), 'dist/\n');
 fs.writeFileSync(path.join(repo, '.mcp.json'), JSON.stringify({ mcpServers: { mine: { type: 'http', url: 'http://localhost' } } }));
 fs.writeFileSync(path.join(repo, '.claude/agents/mine.md'), 'my agent');
-const into = (preset, input) => run('node', [path.join(tpl, 'init.mjs'), preset, '--into', repo], { input });
+const into = (preset, input) => run('node', [path.join(tpl, 'init.mjs'), preset, '--profile=web', '--into', repo], { input });
 
 check('--into: first install adds files and merges .gitignore/.mcp.json', () => {
   const r = into('lite', 'proj\ny\nn\n'); // name, apply, no /spec
