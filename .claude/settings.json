@@ -1,4 +1,33 @@
 {
+    "permissions": {
+        "allow": [
+            "Bash(pnpm install)",
+            "Bash(pnpm lint)",
+            "Bash(pnpm typecheck)",
+            "Bash(pnpm test:*)",
+            "Bash(pnpm dev)",
+            "Bash(git status:*)",
+            "Bash(git diff:*)",
+            "Bash(git log:*)",
+            "Bash(git branch:*)",
+            "PowerShell(pnpm lint)",
+            "PowerShell(pnpm typecheck)",
+            "PowerShell(pnpm test:*)",
+            "PowerShell(git status:*)",
+            "PowerShell(git diff:*)",
+            "PowerShell(git log:*)",
+            "mcp__context7__*"
+        ],
+        "deny": [
+            "Read(./.env)",
+            "Read(./.env.local)",
+            "Bash(git push --force:*)",
+            "Bash(git push -f:*)",
+            "Bash(rm -rf:*)"
+        ]
+    },
+    "attribution": { "commit": "", "pr": "" },
+    "includeCoAuthoredBy": false,
     "hooks": {
         "PreToolUse": [
             {
@@ -44,10 +73,26 @@
             }
         ]
     },
-    "permissions": {
-        "deny": ["Read(./.env)", "Read(./.env.local)"]
-    },
     "enabledPlugins": {
-        "typescript-lsp@claude-plugins-official": true
+        "typescript-lsp@claude-plugins-official": true,
+        "modern-web-guidance@googlechrome": true,
+        "impeccable@impeccable": true,
+        "frontend-design@claude-plugins-official": true,
+        "security-guidance@claude-plugins-official": true,
+        "playwright@claude-plugins-official": true
+    },
+    "extraKnownMarketplaces": {
+        "impeccable": {
+            "source": {
+                "source": "github",
+                "repo": "pbakaus/impeccable"
+            }
+        },
+        "googlechrome": {
+            "source": {
+                "source": "github",
+                "repo": "GoogleChrome/modern-web-guidance"
+            }
+        }
     }
 }

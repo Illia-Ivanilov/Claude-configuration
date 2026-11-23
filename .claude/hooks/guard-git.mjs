@@ -67,6 +67,9 @@ if (PROTECTED.test(branch) && has(/\bgit\s+(-C\s+\S+\s+)?(commit|merge|cherry-pi
 }
 
 if (has(/\bgit\s+(-C\s+\S+\s+)?commit\b/)) {
+  if (/co-authored-by:[^\n]*(claude|anthropic)|noreply@anthropic\.com|generated with[^\n]*claude/i.test(cmd)) {
+    block('Blocked: no AI attribution in commits (no Co-Authored-By: Claude / "Generated with Claude Code"). Remove that line.');
+  }
   let subject;
   const heredoc = cmd.match(/<<\s*['"]?(\w+)['"]?\r?\n([^\r\n]*)/);
   const hereString = cmd.match(/@['"]\r?\n([^\r\n]*)/); // PowerShell -m @'...'@

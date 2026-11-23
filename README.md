@@ -31,6 +31,17 @@ Reusable Claude Code setup for spec-driven TypeScript projects: subagents, skill
 
 The repo root is the `hard` preset; `presets/lite/` and `presets/medium/` are overlays (files copied over the root, `remove.txt` lists what to delete). Git rules per preset live in `.claude/hooks/git-rules.json` (`protected` branches, `requireTaskId`; defaults: `main`/`master`/`develop`, `true`).
 
+## Profiles (project type)
+
+Independent of the preset: the preset sets process strictness, the profile sets the project type. Chosen by `init.mjs` (or `--profile=<name>`) and stored in `.claude/template.json`.
+
+| Profile | For | What you get |
+|---------|-----|--------------|
+| `web` (default) | websites, web apps | TypeScript + pnpm commands, `typescript-lsp`, impeccable, frontend-design, modern-web-guidance, Playwright check in `qa` |
+| `generic` | anything else | no stack or UI plugins; `{{INSTALL_COMMAND}}`/`{{DEV_COMMAND}}`/`{{CHECK_COMMAND}}` in `CLAUDE.md` are filled by `/spec` |
+
+The repo root is the `web` profile; `profiles/<name>.json` lists what another profile removes or replaces (plugins, marketplaces, permissions, text lines). Add a profile: create the JSON and run `node test.mjs`.
+
 ## Use in a new project
 
 Either click **Use this template** on GitHub (new repo with a clean history), clone it and run `node init.mjs`, or:
@@ -46,7 +57,7 @@ node init.mjs
 Then:
 
 1. Review the spec `/spec` wrote and commit it (hard: from a `chore/*` branch – Claude may not commit on `main`/`develop`).
-2. Not pnpm/TypeScript? Change the commands and the **check command** in `CLAUDE.md`, and the `typescript-lsp` plugin in `settings.json`.
+2. Not a web project? Choose the `generic` profile; `/spec` fills the commands and **check command** in `CLAUDE.md`. Add your language-server plugin to `settings.json`.
 3. `prepare-mr --create` opens the MR/PR with `glab` or `gh`, depending on the remote.
 
 ## Add to or update an existing repo

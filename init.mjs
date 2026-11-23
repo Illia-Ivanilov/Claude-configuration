@@ -15,7 +15,12 @@ const PRESETS = {
   medium: 'spec-driven, solo/small team: SPEC.md, planner → coder → reviewer, feature branches into main, no task ids',
   hard: 'full flow: SPEC.md, stages, planner → coder → qa → reviewer, develop branch, task ids in commits',
 };
-const TEMPLATE_ONLY = ['presets', 'init.mjs', 'test.mjs', 'README.md'];
+// Project-type profiles live in profiles/<name>.json (see applyProfile); web is the template's own default.
+const PROFILES = Object.fromEntries(
+  fs.readdirSync(path.join(root, 'profiles')).filter((f) => f.endsWith('.json'))
+    .map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(root, 'profiles', f), 'utf8')).description]),
+);
+const TEMPLATE_ONLY = ['presets', 'profiles', 'init.mjs', 'test.mjs', 'README.md'];
 // Belong to the project after the first install: never overwritten (.gitignore/.mcp.json get missing entries merged in).
 const OWNED = /^(CLAUDE\.md|docs\/.*|\.gitignore|\.gitattributes|\.mcp\.json)$/;
 // Template-managed files that an update may delete when the template/preset no longer has them.
@@ -26,6 +31,7 @@ const intoAt = args.indexOf('--into');
 if (intoAt >= 0 && !args[intoAt + 1]) fail('Usage: node init.mjs [preset] --into <dir>');
 const into = intoAt >= 0 ? path.resolve(args[intoAt + 1]) : null;
 const presetArg = args.find((a, i) => !a.startsWith('--') && (intoAt < 0 || i !== intoAt + 1));
+const profileArg = args.find((a) => a.startsWith('--profile='))?.slice(10);
 
 function fail(msg) {
   console.error(msg);
@@ -65,8 +71,36 @@ async function choosePreset(def) {
   return PRESETS[a] ? a : Object.keys(PRESETS)[Number(a) - 1] || fail(`Unknown preset "${a}".`);
 }
 
-// Turns `dir` (a copy of this template) into the final file set of `preset`.
-function build(dir, preset, name, version) {
+async function chooseProfile(def) {
+  if (profileArg) return PROFILES[profileArg] ? profileArg : fail(`Unknown profile "${profileArg}" (${Object.keys(PROFILES).join(', ')}).`);
+  console.log('Project types (profiles):');
+  Object.entries(PROFILES).forEach(([n, desc], i) => console.log(`  ${i + 1}) ${n} – ${desc}`));
+  const a = (await ask('Choose profile', def)).toLowerCase();
+  return PROFILES[a] ? a : Object.keys(PROFILES)[Number(a) - 1] || fail(`Unknown profile "${a}".`);
+}
+
+// A profile only removes what does not fit the project type; the template itself is the `web` profile.
+function applyProfile(dir, profile) {
+  const p = JSON.parse(fs.readFileSync(path.join(dir, 'profiles', `${profile}.json`), 'utf8'));
+  const sp = path.join(dir, '.claude/settings.json');
+  const s = JSON.parse(fs.readFileSync(sp, 'utf8'));
+  for (const k of p.removePlugins || []) delete s.enabledPlugins?.[k];
+  for (const k of p.removeMarketplaces || []) delete s.extraKnownMarketplaces?.[k];
+  if (s.permissions?.allow) s.permissions.allow = s.permissions.allow.filter((a) => !(p.removeAllow || []).some((x) => a.includes(x)));
+  if (p.removePlugins || p.removeMarketplaces || p.removeAllow) fs.writeFileSync(sp, JSON.stringify(s, null, 4) + '\n');
+  const lineRes = (p.removeLines || []).map((r) => new RegExp(r));
+  for (const f of files(dir).filter((f) => /^(CLAUDE\.md|\.claude\/.*\.md|docs\/guidelines\/.*\.md)$/.test(f))) {
+    const fp = path.join(dir, f);
+    let text = fs.readFileSync(fp, 'utf8');
+    for (const t of p.removeText || []) text = text.replaceAll(t, '');
+    for (const [from, to] of p.replace || []) text = text.replaceAll(from, to);
+    text = text.split('\n').filter((l) => !lineRes.some((re) => re.test(l))).join('\n');
+    fs.writeFileSync(fp, text);
+  }
+}
+
+// Turns `dir` (a copy of this template) into the final file set of `preset` + `profile`.
+function build(dir, preset, profile, name, version) {
   const overlay = path.join(dir, 'presets', preset);
   if (fs.existsSync(overlay)) {
     const removeFile = path.join(overlay, 'remove.txt');
@@ -75,13 +109,14 @@ function build(dir, preset, name, version) {
     for (const p of remove) fs.rmSync(path.join(dir, p), { recursive: true, force: true });
     fs.cpSync(overlay, dir, { recursive: true });
   }
+  applyProfile(dir, profile);
   for (const p of TEMPLATE_ONLY) fs.rmSync(path.join(dir, p), { recursive: true, force: true });
   for (const f of files(dir).filter((f) => /\.(md|json|mjs)$/.test(f))) {
     const p = path.join(dir, f);
     const text = fs.readFileSync(p, 'utf8');
     if (text.includes('{{PROJECT_NAME}}')) fs.writeFileSync(p, text.replaceAll('{{PROJECT_NAME}}', name));
   }
-  fs.writeFileSync(path.join(dir, '.claude/template.json'), JSON.stringify({ preset, version }, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, '.claude/template.json'), JSON.stringify({ preset, profile, version }, null, 2) + '\n');
 }
 
 function offerSpec(dir, doc) {
@@ -98,6 +133,7 @@ const specDoc = (preset) => (preset === 'lite' ? 'docs/PLAN.md' : 'docs/SPEC.md'
 if (!into) {
   // ---- New project from this clone (or from GitHub "Use this template") ----
   const preset = await choosePreset('lite');
+  const profile = await chooseProfile('web');
   const name = await ask('Project name', path.basename(root));
   // A plain clone still points at the template repo: start fresh. A repo made with "Use this template" is already yours.
   const fromTemplateRepo = /Claude-configuration(\.git)?$/i.test(sh('git remote get-url origin', root));
@@ -106,7 +142,7 @@ if (!into) {
   const startSpec = yes(await ask('Start Claude now to describe the project and write the spec (/spec)?', 'y'));
   rl.close();
 
-  build(root, preset, name, version);
+  build(root, preset, profile, name, version);
   fs.writeFileSync(path.join(root, 'README.md'), `# ${name}\n`);
 
   if (freshGit) {
@@ -116,11 +152,11 @@ if (!into) {
   // First commit, so branches can be cut from it; hard works on develop (Claude may not commit on main/develop).
   const git = (a) => spawnSync('git', a, { cwd: root, encoding: 'utf8' });
   git(['add', '-A']);
-  const commit = git(['commit', '-q', '-m', `chore: set up Claude Code (${preset} preset)`]);
+  const commit = git(['commit', '-q', '-m', `chore: set up Claude Code (${preset} preset, ${profile} profile)`]);
   if (commit.status !== 0) console.log(`\nInitial commit failed – commit manually:\n${(commit.stderr || commit.stdout).trim()}`);
   else if (preset === 'hard') git(['switch', '-q', '-c', 'develop']);
 
-  console.log(`\nDone: "${name}" set up with the ${preset} preset.`);
+  console.log(`\nDone: "${name}" set up with the ${preset} preset, ${profile} profile.`);
   if (startSpec) offerSpec(root, specDoc(preset));
   else console.log(`Next: run \`claude\` here and type /spec – it interviews you and writes ${specDoc(preset)} and CLAUDE.md.`);
   process.exit(0);
@@ -136,12 +172,13 @@ try {
 }
 if (installed) console.log(`Found ${installed.preset} preset (template ${installed.version}); this template is ${version}.`);
 const preset = await choosePreset(installed?.preset || 'lite');
+const profile = await chooseProfile(installed?.profile || 'web');
 const firstInstall = !fs.existsSync(path.join(into, 'CLAUDE.md'));
 const name = firstInstall ? await ask('Project name', path.basename(into)) : path.basename(into);
 
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-config-'));
 fs.cpSync(root, stage, { recursive: true, filter: (p) => !/[\\/](\.git|node_modules)([\\/]|$)/.test(p.slice(root.length)) });
-build(stage, preset, name, version);
+build(stage, preset, profile, name, version);
 
 // Files the template knows about in any preset: only these may be deleted from the target.
 const known = new Set([...files(root), ...Object.keys(PRESETS).flatMap((p) => files(path.join(root, 'presets', p)))]);
@@ -184,7 +221,7 @@ if (!plan.length) {
   fs.rmSync(stage, { recursive: true, force: true });
   process.exit(0);
 }
-console.log(`\n${firstInstall ? 'Install' : 'Update'} ${preset} preset into ${into}:  (+ add  ~ update  - remove; CLAUDE.md and docs/ are never overwritten)`);
+console.log(`\n${firstInstall ? 'Install' : 'Update'} ${preset} preset, ${profile} profile into ${into}:  (+ add  ~ update  - remove; CLAUDE.md and docs/ are never overwritten)`);
 for (const [mark, f] of plan) console.log(`  ${mark} ${f}`);
 const apply = yes(await ask('Apply?', 'y'));
 const startSpec = apply && firstInstall && yes(await ask('Start Claude now to describe the project and write the spec (/spec)?', 'y'));
