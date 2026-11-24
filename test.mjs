@@ -80,6 +80,25 @@ check('profiles: generic drops web plugins, pnpm, Playwright and TypeScript text
   assert.match(read(g, '.claude/agents/qa.md'), /^4\. Report/m);
   assert.equal(JSON.parse(read(g, '.claude/template.json')).profile, 'generic');
 });
+check('profiles: rust swaps in cargo, rust-analyzer-lsp, toolchain files and CI for every preset', () => {
+  for (const preset of ['lite', 'medium', 'hard']) {
+    const d = install(preset, 'rust');
+    const s = JSON.parse(read(d, '.claude/settings.json'));
+    assert.deepEqual(Object.keys(s.enabledPlugins).sort(), ['rust-analyzer-lsp@claude-plugins-official', 'security-guidance@claude-plugins-official'], preset);
+    assert.ok(!Object.keys(s.extraKnownMarketplaces).length, preset);
+    assert.ok(!s.permissions.allow.some((a) => a.includes('pnpm')), preset);
+    for (const a of ['Bash(cargo test:*)', 'PowerShell(cargo clippy:*)', 'mcp__context7__*']) assert.ok(s.permissions.allow.includes(a), `${preset} ${a}`);
+    const agents = fs.readdirSync(path.join(d, '.claude/agents')).map((f) => read(d, `.claude/agents/${f}`));
+    const text = [read(d, 'CLAUDE.md'), read(d, 'docs/guidelines/coding.md'), read(d, 'docs/guidelines/testing.md'), ...agents].join('\n');
+    assert.doesNotMatch(text, /playwright|pnpm|TypeScript|package\.json|\{\{CHECK_COMMAND\}\}/i, preset);
+    assert.match(read(d, 'CLAUDE.md'), /`cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`/, preset);
+    assert.match(read(d, 'CLAUDE.md'), /\*\*Rust LSP\*\*/, preset);
+    for (const p of ['rust-toolchain.toml', 'rustfmt.toml', '.cargo/config.toml', '.github/workflows/ci.yml']) assert.ok(exists(d, p), `${preset} ${p}`);
+    assert.ok(!exists(d, 'profiles'), preset);
+    assert.match(read(d, '.gitignore'), /^target\/$/m, preset);
+    assert.equal(JSON.parse(read(d, '.claude/template.json')).profile, 'rust');
+  }
+});
 check('medium: spec flow without qa, on main', () => {
   for (const p of ['.claude/agents/planner.md', '.claude/agents/reviewer.md', '.claude/skills/run-stage/SKILL.md', '.claude/skills/prepare-mr/SKILL.md', 'docs/SPEC.md'])
     assert.ok(exists(medium, p), p);
@@ -167,6 +186,21 @@ check('--into: second run is a no-op and defaults to the installed preset', () =
   assert.match(r.stdout, /Already up to date/);
 });
 
+check('--into: rust profile config files belong to the project (an edited rustfmt.toml survives an update)', () => {
+  const repoRs = path.join(tmp, 'existing-rs');
+  fs.mkdirSync(repoRs);
+  const intoRs = (input) => run('node', [path.join(tpl, 'init.mjs'), 'lite', '--profile=rust', '--into', repoRs], { input });
+  let r = intoRs('proj\ny\nn\n'); // name, apply, no /spec
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(exists(repoRs, 'rustfmt.toml') && exists(repoRs, '.github/workflows/ci.yml') && exists(repoRs, '.cargo/config.toml'));
+  assert.match(read(repoRs, '.gitignore'), /^target\/$/m);
+  fs.writeFileSync(path.join(repoRs, 'rustfmt.toml'), 'edition = "2021"\n');
+  r = intoRs('');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Already up to date/);
+  assert.equal(read(repoRs, 'rustfmt.toml'), 'edition = "2021"\n');
+});
+
 if (process.platform === 'win32') {
   const msys = lite.replace(/^([A-Z]):/i, (_, d) => `/${d.toLowerCase()}`).replace(/\\/g, '/');
   check('rules follow the target repo (Git Bash /c/... path)', () =>
@@ -199,6 +233,66 @@ check('stop-check: runs npm scripts in an npm project and blocks on failure', ()
   assert.equal(r.status, 2);
   assert.match(r.stderr, /"npm run typecheck" failed/);
 });
+
+// Rust stop-check. The real cargo may not be installed, so the CARGO env var points at node: `node clippy ...` exits 1,
+// a stand-in for a failing check.
+const stop = (dir, extraEnv) => run('node', [path.join(hard, '.claude/hooks/stop-check.mjs')], { input: '{}', env: { ...env, CLAUDE_PROJECT_DIR: dir, ...extraEnv } });
+const rustProject = (name, cargoDir = '.') => {
+  const dir = path.join(tmp, name);
+  fs.mkdirSync(path.join(dir, cargoDir, 'src'), { recursive: true });
+  run('git', ['init', '-q'], { cwd: dir });
+  fs.writeFileSync(path.join(dir, cargoDir, 'Cargo.toml'), '[package]\nname = "x"\nversion = "0.1.0"\nedition = "2021"\n');
+  fs.writeFileSync(path.join(dir, cargoDir, 'src/main.rs'), 'fn main() {}\n');
+  return dir;
+};
+check('stop-check: a failing cargo check blocks', () => {
+  const r = stop(rustProject('rs'), { CARGO: process.execPath });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /"cargo clippy" failed/);
+});
+check('stop-check: a timeout only warns', () => {
+  const r = stop(rustProject('rs-timeout'), { CARGO: process.execPath, STOP_CHECK_BUDGET_MS: '1' });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /timed out|time budget/);
+});
+check('stop-check: a missing cargo only warns', () => {
+  const r = stop(rustProject('rs-missing'), { CARGO: 'no-such-cargo-binary' });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /not installed/);
+});
+check('stop-check: no Rust files changed, nothing runs', () => {
+  const dir = rustProject('rs-clean');
+  run('git', ['add', '-A'], { cwd: dir });
+  run('git', ['commit', '-q', '-m', 'x'], { cwd: dir });
+  assert.equal(stop(dir, { CARGO: process.execPath }).status, 0);
+});
+check('stop-check: both stacks run (JS passes, Rust in src-tauri fails)', () => {
+  const dir = rustProject('both', 'src-tauri');
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { typecheck: 'exit 0' } }));
+  fs.writeFileSync(path.join(dir, 'a.ts'), '');
+  const r = stop(dir, { CARGO: process.execPath });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /"cargo clippy" failed/);
+});
+
+// format-lint for .rs needs the real rustfmt
+if (run('rustfmt', ['--version'], { shell: true }).status === 0) {
+  const rs = rustProject('fmt');
+  const fmt = (file) => hook(rs, 'format-lint.mjs', { tool_input: { file_path: file } });
+  check('format-lint: rustfmt formats a .rs file', () => {
+    const f = path.join(rs, 'src/main.rs');
+    fs.writeFileSync(f, 'fn main(){let x=1;}\n');
+    assert.equal(fmt(f), 0);
+    assert.match(fs.readFileSync(f, 'utf8'), /fn main\(\) \{\n    let x = 1;\n\}/);
+  });
+  check('format-lint: a .rs syntax error blocks', () => {
+    const f = path.join(rs, 'src/main.rs');
+    fs.writeFileSync(f, 'fn main( {\n');
+    assert.equal(fmt(f), 2);
+  });
+} else {
+  console.log('skip format-lint .rs tests (rustfmt not installed)');
+}
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `\n${failed} failed` : '\nall passed');

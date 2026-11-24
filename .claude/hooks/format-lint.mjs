@@ -1,4 +1,4 @@
-// PostToolUse(Edit|Write): format with Prettier and fix/report ESLint errors.
+// PostToolUse(Edit|Write): format with Prettier and fix/report ESLint errors; Rust files with rustfmt.
 // Does nothing until the tools are installed (early stage 0).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,11 +10,11 @@ const file = tool_input.file_path;
 if (!file || !fs.existsSync(file)) process.exit(0);
 
 const norm = file.replace(/\\/g, '/');
-if (/\/(node_modules|dist|build|\.next|coverage|generated)\//.test(norm)) process.exit(0);
+if (/\/(node_modules|dist|build|\.next|coverage|generated|target)\//.test(norm)) process.exit(0);
 if (/pnpm-lock\.yaml$|package-lock\.json$/.test(norm)) process.exit(0);
 
 const ext = path.extname(file).toLowerCase();
-const formatExt = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json', '.css', '.md', '.yml', '.yaml'];
+const formatExt = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json', '.css', '.md', '.yml', '.yaml', '.rs'];
 const lintExt = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'];
 if (!formatExt.includes(ext)) process.exit(0);
 
@@ -26,6 +26,28 @@ const bin = (name) => {
 };
 const run = (exe, args) =>
   spawnSync(`"${exe}" ${args.map((a) => `"${a}"`).join(' ')}`, { cwd: root, shell: true, encoding: 'utf8', timeout: 50000 });
+
+// rustfmt from PATH (not node_modules). `rustfmt <file>` defaults to edition 2015 unless rustfmt.toml says otherwise,
+// so fall back to the edition of the nearest Cargo.toml; a syntax error blocks like it does for Prettier.
+function formatRust() {
+  const rustfmt = spawnSync('rustfmt --version', { shell: true, encoding: 'utf8' });
+  if (rustfmt.status !== 0) process.exit(0); // toolchain not installed yet
+  const args = [];
+  for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+    const cargo = path.join(dir, 'Cargo.toml');
+    const edition = fs.existsSync(cargo) && /^\s*edition\s*=\s*"(\d{4})"/m.exec(fs.readFileSync(cargo, 'utf8'));
+    if (edition) {
+      args.push('--edition', edition[1]);
+      break;
+    }
+    if (dir === path.dirname(dir) || dir === root) break;
+  }
+  const r = run('rustfmt', [...args, file]);
+  if (r.status !== 0) block(`rustfmt failed on ${file} (syntax error?):\n${(r.stderr || r.stdout || '').slice(0, 1500)}`);
+  process.exit(0);
+}
+
+if (ext === '.rs') formatRust();
 
 const prettier = bin('prettier');
 if (prettier) {
