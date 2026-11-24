@@ -30,7 +30,7 @@ const run = (exe, args) =>
 // rustfmt from PATH (not node_modules). `rustfmt <file>` defaults to edition 2015 unless rustfmt.toml says otherwise,
 // so fall back to the edition of the nearest Cargo.toml; a syntax error blocks like it does for Prettier.
 function formatRust() {
-  const rustfmt = spawnSync('rustfmt --version', { shell: true, encoding: 'utf8' });
+  const rustfmt = spawnSync('rustfmt', ['--version'], { encoding: 'utf8' });
   if (rustfmt.status !== 0) process.exit(0); // toolchain not installed yet
   const args = [];
   for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
@@ -42,7 +42,8 @@ function formatRust() {
     }
     if (dir === path.dirname(dir) || dir === root) break;
   }
-  const r = run('rustfmt', [...args, file]);
+  // No shell: the file name is never parsed by one (rustfmt is a plain .exe, no .cmd shim).
+  const r = spawnSync('rustfmt', [...args, file], { cwd: root, encoding: 'utf8', timeout: 50000 });
   if (r.status !== 0) block(`rustfmt failed on ${file} (syntax error?):\n${(r.stderr || r.stdout || '').slice(0, 1500)}`);
   process.exit(0);
 }
