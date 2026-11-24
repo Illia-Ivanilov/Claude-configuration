@@ -1,5 +1,8 @@
-// Stop: before Claude finishes a turn, run typecheck and fast tests if code changed.
-// Failure = exit 2, so Claude keeps working and fixes it.
+// Stop: before Claude finishes a turn, check every stack whose files changed:
+//   JS/TS (package.json): the `typecheck` and `test:fast`/`test` scripts.
+//   Rust (Cargo.toml in the root or in src-tauri/): cargo clippy -D warnings, then cargo test.
+// A failing check = exit 2, so Claude keeps working and fixes it. Running out of time or a missing tool only warns:
+// a cold first build must not look like a real error.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -9,26 +12,49 @@ const input = readInput();
 if (input.stop_hook_active) process.exit(0); // avoid endless loops
 
 const root = projectDir();
-let scripts;
-try {
-  scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts || {};
-} catch {
-  process.exit(0); // no package.json yet
-}
+// Total time for all steps; keep it below the hook timeout in settings.json. CARGO overrides the cargo binary.
+const deadline = Date.now() + (Number(process.env.STOP_CHECK_BUDGET_MS) || 270000);
+const cargo = process.env.CARGO || 'cargo';
 
 // -uall lists files inside new untracked directories (otherwise only "?? apps/").
 const status = spawnSync('git status --porcelain -uall', { cwd: root, shell: true, encoding: 'utf8' });
-const changed = (status.stdout || '').split(/\r?\n/).filter((l) => /\.(ts|tsx|js|jsx|mjs|prisma)$/.test(l.trim()));
-if (changed.length === 0) process.exit(0);
+const changedFiles = (status.stdout || '').split(/\r?\n/).map((l) => l.trim());
+const changed = (re) => changedFiles.some((l) => re.test(l));
 
-const LOCKFILES = { 'pnpm-lock.yaml': 'pnpm', 'yarn.lock': 'yarn', 'bun.lock': 'bun', 'bun.lockb': 'bun' };
-const pm = Object.entries(LOCKFILES).find(([f]) => fs.existsSync(path.join(root, f)))?.[1] ?? 'npm';
+const steps = []; // { label, cwd, cmd, args } (args: run without a shell) or { label, cwd, cmd } (shell command line)
+try {
+  const scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts || {};
+  if (changed(/\.(ts|tsx|js|jsx|mjs|prisma)$/)) {
+    const LOCKFILES = { 'pnpm-lock.yaml': 'pnpm', 'yarn.lock': 'yarn', 'bun.lock': 'bun', 'bun.lockb': 'bun' };
+    const pm = Object.entries(LOCKFILES).find(([f]) => fs.existsSync(path.join(root, f)))?.[1] ?? 'npm';
+    for (const name of [scripts.typecheck && 'typecheck', scripts['test:fast'] ? 'test:fast' : scripts.test && 'test'].filter(Boolean))
+      steps.push({ label: `${pm} run ${name}`, cwd: root, cmd: `${pm} run ${name}` });
+  }
+} catch {
+  // no package.json yet
+}
+const cargoDir = [root, path.join(root, 'src-tauri')].find((d) => fs.existsSync(path.join(d, 'Cargo.toml')));
+if (cargoDir && changed(/\.rs$|Cargo\.(toml|lock)$/)) {
+  steps.push({ label: 'cargo clippy', cwd: cargoDir, cmd: cargo, args: ['clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'] });
+  steps.push({ label: 'cargo test', cwd: cargoDir, cmd: cargo, args: ['test', '--workspace'] });
+}
 
-const steps = [scripts.typecheck && 'typecheck', scripts['test:fast'] ? 'test:fast' : scripts.test && 'test'].filter(Boolean);
-for (const name of steps) {
-  const r = spawnSync(`${pm} run ${name}`, { cwd: root, shell: true, encoding: 'utf8', timeout: 240000 });
-  if (r.status !== 0) {
+const warnings = [];
+for (const s of steps) {
+  const left = deadline - Date.now();
+  if (left <= 0) {
+    warnings.push(`${s.label} skipped (time budget used up)`);
+    continue;
+  }
+  const opts = { cwd: s.cwd, encoding: 'utf8', timeout: left, env: { ...process.env, CARGO_TERM_COLOR: 'never' } };
+  const r = s.args ? spawnSync(s.cmd, s.args, opts) : spawnSync(s.cmd, { ...opts, shell: true });
+  if (r.error?.code === 'ETIMEDOUT') {
+    warnings.push(`${s.label} timed out, not checked (a cold build is slow: run it once by hand)`);
+  } else if (r.error?.code === 'ENOENT') {
+    warnings.push(`${s.label} not run: "${s.cmd}" is not installed or not on PATH`);
+  } else if (r.status !== 0) {
     const out = `${r.stdout || ''}\n${r.stderr || ''}`.trim();
-    block(`"${pm} run ${name}" failed. Fix it before finishing:\n${out.slice(-3000)}`);
+    block(`"${s.label}" failed. Fix it before finishing:\n${out.slice(-3000)}`);
   }
 }
+if (warnings.length) process.stdout.write(JSON.stringify({ systemMessage: `Stop check: ${warnings.join('; ')}` }) + '\n');

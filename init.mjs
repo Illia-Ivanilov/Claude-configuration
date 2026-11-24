@@ -22,7 +22,8 @@ const PROFILES = Object.fromEntries(
 );
 const TEMPLATE_ONLY = ['presets', 'profiles', 'init.mjs', 'test.mjs', 'README.md'];
 // Belong to the project after the first install: never overwritten (.gitignore/.mcp.json get missing entries merged in).
-const OWNED = /^(CLAUDE\.md|docs\/.*|\.gitignore|\.gitattributes|\.mcp\.json)$/;
+// Includes the config files a profile adds (Rust toolchain/format settings, CI): the project tunes them.
+const OWNED = /^(CLAUDE\.md|docs\/.*|\.gitignore|\.gitattributes|\.mcp\.json|rust-toolchain\.toml|rustfmt\.toml|\.cargo\/.*|\.github\/.*)$/;
 // Template-managed files that an update may delete when the template/preset no longer has them.
 const MANAGED = /^\.claude\/(agents|skills|hooks)\//;
 
@@ -79,15 +80,24 @@ async function chooseProfile(def) {
   return PROFILES[a] ? a : Object.keys(PROFILES)[Number(a) - 1] || fail(`Unknown profile "${a}".`);
 }
 
-// A profile only removes what does not fit the project type; the template itself is the `web` profile.
+// A profile removes what does not fit the project type (the template itself is the `web` profile) and may add
+// plugins, allow rules, .gitignore lines and files: everything under profiles/<name>/ is copied over the template.
 function applyProfile(dir, profile) {
   const p = JSON.parse(fs.readFileSync(path.join(dir, 'profiles', `${profile}.json`), 'utf8'));
+  const overlay = path.join(dir, 'profiles', profile);
+  if (fs.existsSync(overlay)) fs.cpSync(overlay, dir, { recursive: true });
   const sp = path.join(dir, '.claude/settings.json');
   const s = JSON.parse(fs.readFileSync(sp, 'utf8'));
   for (const k of p.removePlugins || []) delete s.enabledPlugins?.[k];
   for (const k of p.removeMarketplaces || []) delete s.extraKnownMarketplaces?.[k];
-  if (s.permissions?.allow) s.permissions.allow = s.permissions.allow.filter((a) => !(p.removeAllow || []).some((x) => a.includes(x)));
-  if (p.removePlugins || p.removeMarketplaces || p.removeAllow) fs.writeFileSync(sp, JSON.stringify(s, null, 4) + '\n');
+  s.enabledPlugins = { ...s.enabledPlugins, ...p.addPlugins };
+  s.extraKnownMarketplaces = { ...s.extraKnownMarketplaces, ...p.addMarketplaces };
+  if (s.permissions?.allow) {
+    s.permissions.allow = s.permissions.allow.filter((a) => !(p.removeAllow || []).some((x) => a.includes(x)));
+    s.permissions.allow.push(...(p.addAllow || []).filter((a) => !s.permissions.allow.includes(a)));
+  }
+  fs.writeFileSync(sp, JSON.stringify(s, null, 4) + '\n');
+  if (p.gitignoreAdd?.length) fs.appendFileSync(path.join(dir, '.gitignore'), `\n# ${profile} profile\n${p.gitignoreAdd.join('\n')}\n`);
   const lineRes = (p.removeLines || []).map((r) => new RegExp(r));
   for (const f of files(dir).filter((f) => /^(CLAUDE\.md|\.claude\/.*\.md|docs\/guidelines\/.*\.md)$/.test(f))) {
     const fp = path.join(dir, f);
