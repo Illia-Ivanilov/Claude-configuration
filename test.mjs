@@ -21,7 +21,7 @@ function check(name, fn) {
     console.log(`ok   ${name}`);
   } catch (e) {
     failed++;
-    console.log(`FAIL ${name}\n     ${e.message.split('\n')[0]}`);
+    console.log(`FAIL ${name}\n     ${process.env.TEST_VERBOSE ? e.stack : e.message.split('\n')[0]}`);
   }
 }
 
@@ -103,7 +103,7 @@ check('profiles: rust swaps in cargo, rust-analyzer-lsp, toolchain files and CI 
     for (const p of ['rust-toolchain.toml', 'rustfmt.toml', '.cargo/config.toml', '.github/workflows/ci.yml']) assert.ok(exists(d, p), `${preset} ${p}`);
     assert.ok(!exists(d, 'profiles'), preset);
     assert.match(read(d, '.gitignore'), /^target\/$/m, preset);
-    assert.match(read(d, '.github/workflows/ci.yml'), /cargo clippy/, preset);
+    assert.match(read(d, '.github/workflows/ci.yml'), /cargo clippy[\s\S]*cargo audit/, preset);
     assert.ok(!exists(d, '.github/workflows/template-test.yml'), preset);
     assert.equal(JSON.parse(read(d, '.claude/template.json')).profile, 'rust');
   }
@@ -118,7 +118,7 @@ check('medium: spec flow without qa, on main', () => {
 
 check('lite: has its files, hard-only files removed', () => {
   for (const p of ['.claude/agents/coder.md', '.claude/agents/reviewer.md', '.claude/skills/spec/SKILL.md', 'docs/PLAN.md']) assert.ok(exists(lite, p), p);
-  for (const p of ['.claude/agents/planner.md', '.claude/agents/qa.md', '.claude/skills/run-stage', 'docs/SPEC.md', 'presets', 'init.mjs', 'test.mjs', 'LICENSE', 'README.ru.md', 'README.uk.md'])
+  for (const p of ['.claude/agents/planner.md', '.claude/agents/qa.md', '.claude/skills/run-stage', 'docs/SPEC.md', 'presets', 'init.mjs', 'test.mjs', 'LICENSE', 'CHANGELOG.md', 'README.ru.md', 'README.uk.md'])
     assert.ok(!exists(lite, p), p);
   assert.match(fs.readFileSync(path.join(lite, 'docs/PLAN.md'), 'utf8'), /my-app/);
 });
@@ -203,6 +203,13 @@ check('--into: first install adds files and merges .gitignore/.mcp.json', () => 
   assert.match(read(repo, '.gitignore'), /^\.env$/m);
   assert.deepEqual(Object.keys(JSON.parse(read(repo, '.mcp.json')).mcpServers).sort(), ['context7', 'mine']);
   assert.ok(!exists(repo, 'init.mjs') && !exists(repo, 'presets') && !exists(repo, 'README.md'));
+});
+check('version: the release tag is recorded in template.json', () => {
+  const tagged = template('tagged');
+  run('git', ['tag', 'v9.9.9'], { cwd: tagged });
+  const r = run('node', ['init.mjs', 'lite', '--profile=web', '--attribution=off'], { cwd: tagged, input: 'my-app\nn\nn\n' }); // name, keep git history (the tag), no /spec
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(read(tagged, '.claude/template.json')).version, 'v9.9.9');
 });
 check('--into: template folder untouched', () => assert.equal(fs.readdirSync(tpl).sort().join(), tplFiles));
 check('--into: update to hard keeps CLAUDE.md and own agent, refreshes and removes managed files', () => {
