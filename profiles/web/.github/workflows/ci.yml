@@ -1,0 +1,30 @@
+# Same checks as the check command in CLAUDE.md. Scripts that do not exist yet are skipped (--if-present), and the
+# job does nothing until pnpm-lock.yaml exists, so CI is green during early stage 0.
+name: ci
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        uses: pnpm/action-setup@v6 # reads "packageManager" from package.json (add it: corepack use pnpm@latest)
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        run: pnpm install --frozen-lockfile
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        run: pnpm run --if-present lint
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        run: pnpm run --if-present typecheck
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        run: pnpm run --if-present test
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        run: pnpm audit --prod --audit-level high

@@ -21,6 +21,7 @@ Reusable Claude Code setup for spec-driven projects (TypeScript by default, Rust
 | `.claude/template.json` | Written on install: preset and template version, used by `--into` updates |
 | `docs/` | `SPEC.md` stub, `tasks/`, `decisions.md`, `questions.md`, `guidelines/` |
 | `init.mjs` / `test.mjs` | Preset installer / template self-test (both removed from new projects) |
+| `.github/workflows/template-test.yml` | Runs `node test.mjs` on Ubuntu and Windows with Node 20 for pushes to `main` and PRs (removed from new projects) |
 
 ## Presets
 
@@ -38,9 +39,9 @@ Independent of the preset: the preset sets process strictness, the profile sets 
 
 | Profile | For | What you get |
 |---------|-----|--------------|
-| `web` (default) | websites, web apps | TypeScript + pnpm commands, `typescript-lsp`, impeccable, frontend-design, modern-web-guidance, Playwright check in `qa` |
+| `web` (default) | websites, web apps | TypeScript + pnpm commands, `typescript-lsp`, impeccable, frontend-design, modern-web-guidance, Playwright check in `qa`, GitHub Actions CI (`--if-present` lint/typecheck/test, `pnpm audit --prod`; does nothing until `pnpm-lock.yaml` exists; needs `packageManager` in `package.json`) |
 | `rust` | Rust, Windows-first (tray apps, CLI, services) | `cargo fmt`/`clippy -D warnings`/`test` as the check command, `rust-analyzer-lsp`, `rust-toolchain.toml`, `rustfmt.toml` (edition), static-CRT `.cargo/config.toml`, a `windows-latest` GitHub Actions CI, Rust guidelines, `target/` ignored; no web plugins |
-| `generic` | anything else | no stack or UI plugins; `{{INSTALL_COMMAND}}`/`{{DEV_COMMAND}}`/`{{CHECK_COMMAND}}` in `CLAUDE.md` are filled by `/spec` |
+| `generic` | anything else | no stack or UI plugins; `{{INSTALL_COMMAND}}`/`{{DEV_COMMAND}}`/`{{CHECK_COMMAND}}` in `CLAUDE.md` are filled by `/spec`; no CI (add a workflow that runs the check command) |
 
 The repo root is the `web` profile; `profiles/<name>.json` lists what another profile removes, adds or replaces (plugins, marketplaces, permissions, `.gitignore` lines, text lines), and the files in `profiles/<name>/` are copied over the template. Add a profile: create the JSON (and the folder) and run `node test.mjs`.
 

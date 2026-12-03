@@ -1,0 +1,21 @@
+# Self-test of this template (presets, profiles, init --into, hooks). Not copied into projects: init.mjs removes it.
+# Windows matters: the hooks parse PowerShell and Git Bash paths. Node 20 is the minimum the README promises.
+name: template-test
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - run: node test.mjs
