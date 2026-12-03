@@ -68,6 +68,12 @@ check('profiles: web keeps UI plugins and the Playwright qa step', () => {
   assert.equal(JSON.parse(read(hard, '.claude/template.json')).profile, 'web');
   assert.ok(!exists(hard, 'profiles'));
 });
+check('CI: web gets the pnpm workflow, no project gets the template self-test', () => {
+  for (const d of [lite, medium, hard]) {
+    assert.match(read(d, '.github/workflows/ci.yml'), /pnpm run --if-present typecheck/);
+    assert.ok(!exists(d, '.github/workflows/template-test.yml'));
+  }
+});
 check('profiles: generic drops web plugins, pnpm, Playwright and TypeScript text', () => {
   const g = install('hard', 'generic');
   const s = JSON.parse(read(g, '.claude/settings.json'));
@@ -79,6 +85,7 @@ check('profiles: generic drops web plugins, pnpm, Playwright and TypeScript text
   assert.match(read(g, 'CLAUDE.md'), /\{\{CHECK_COMMAND\}\}/);
   assert.match(read(g, '.claude/agents/qa.md'), /^4\. Report/m);
   assert.equal(JSON.parse(read(g, '.claude/template.json')).profile, 'generic');
+  assert.ok(!exists(g, '.github'), 'no CI and no empty .github for generic');
 });
 check('profiles: rust swaps in cargo, rust-analyzer-lsp, toolchain files and CI for every preset', () => {
   for (const preset of ['lite', 'medium', 'hard']) {
@@ -96,6 +103,8 @@ check('profiles: rust swaps in cargo, rust-analyzer-lsp, toolchain files and CI 
     for (const p of ['rust-toolchain.toml', 'rustfmt.toml', '.cargo/config.toml', '.github/workflows/ci.yml']) assert.ok(exists(d, p), `${preset} ${p}`);
     assert.ok(!exists(d, 'profiles'), preset);
     assert.match(read(d, '.gitignore'), /^target\/$/m, preset);
+    assert.match(read(d, '.github/workflows/ci.yml'), /cargo clippy/, preset);
+    assert.ok(!exists(d, '.github/workflows/template-test.yml'), preset);
     assert.equal(JSON.parse(read(d, '.claude/template.json')).profile, 'rust');
   }
 });

@@ -20,7 +20,7 @@ const PROFILES = Object.fromEntries(
   fs.readdirSync(path.join(root, 'profiles')).filter((f) => f.endsWith('.json'))
     .map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(root, 'profiles', f), 'utf8')).description]),
 );
-const TEMPLATE_ONLY = ['presets', 'profiles', 'init.mjs', 'test.mjs', 'README.md'];
+const TEMPLATE_ONLY = ['presets', 'profiles', 'init.mjs', 'test.mjs', 'README.md', '.github/workflows/template-test.yml'];
 // Belong to the project after the first install: never overwritten (.gitignore/.mcp.json get missing entries merged in).
 // Includes the config files a profile adds (Rust toolchain/format settings, CI): the project tunes them.
 const OWNED = /^(CLAUDE\.md|docs\/.*|\.gitignore|\.gitattributes|\.mcp\.json|rust-toolchain\.toml|rustfmt\.toml|\.cargo\/.*|\.github\/.*)$/;
@@ -145,6 +145,10 @@ function build(dir, preset, profile, name, version, aiAttribution) {
   applyProfile(dir, profile);
   if (aiAttribution) applyAttribution(dir);
   for (const p of TEMPLATE_ONLY) fs.rmSync(path.join(dir, p), { recursive: true, force: true });
+  for (const d of ['.github/workflows', '.github']) { // left empty when the profile brings no CI (generic)
+    const p = path.join(dir, d);
+    if (fs.existsSync(p) && !fs.readdirSync(p).length) fs.rmdirSync(p);
+  }
   for (const f of files(dir).filter((f) => /\.(md|json|mjs)$/.test(f))) {
     const p = path.join(dir, f);
     const text = fs.readFileSync(p, 'utf8');
