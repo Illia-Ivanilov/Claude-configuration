@@ -20,7 +20,7 @@ const PROFILES = Object.fromEntries(
   fs.readdirSync(path.join(root, 'profiles')).filter((f) => f.endsWith('.json'))
     .map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(root, 'profiles', f), 'utf8')).description]),
 );
-const TEMPLATE_ONLY = ['presets', 'profiles', 'init.mjs', 'test.mjs', 'README.md', 'README.ru.md', 'README.uk.md', 'LICENSE', 'CHANGELOG.md', '.github/workflows/template-test.yml'];
+const TEMPLATE_ONLY = ['presets', 'profiles', 'init.mjs', 'test.mjs', 'README.md', 'README.ru.md', 'README.uk.md', 'LICENSE', 'CHANGELOG.md', 'assets', '.github/workflows/template-test.yml'];
 // Belong to the project after the first install: never overwritten (.gitignore/.mcp.json get missing entries merged in).
 // Includes the config files a profile adds (Rust toolchain/format settings, CI): the project tunes them.
 const OWNED = /^(CLAUDE\.md|docs\/.*|\.gitignore|\.gitattributes|\.mcp\.json|rust-toolchain\.toml|rustfmt\.toml|\.cargo\/.*|\.github\/.*)$/;

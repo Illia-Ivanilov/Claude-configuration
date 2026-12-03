@@ -118,7 +118,7 @@ check('medium: spec flow without qa, on main', () => {
 
 check('lite: has its files, hard-only files removed', () => {
   for (const p of ['.claude/agents/coder.md', '.claude/agents/reviewer.md', '.claude/skills/spec/SKILL.md', 'docs/PLAN.md']) assert.ok(exists(lite, p), p);
-  for (const p of ['.claude/agents/planner.md', '.claude/agents/qa.md', '.claude/skills/run-stage', 'docs/SPEC.md', 'presets', 'init.mjs', 'test.mjs', 'LICENSE', 'CHANGELOG.md', 'README.ru.md', 'README.uk.md'])
+  for (const p of ['.claude/agents/planner.md', '.claude/agents/qa.md', '.claude/skills/run-stage', 'docs/SPEC.md', 'presets', 'init.mjs', 'test.mjs', 'LICENSE', 'CHANGELOG.md', 'assets', 'README.ru.md', 'README.uk.md'])
     assert.ok(!exists(lite, p), p);
   assert.match(fs.readFileSync(path.join(lite, 'docs/PLAN.md'), 'utf8'), /my-app/);
 });
