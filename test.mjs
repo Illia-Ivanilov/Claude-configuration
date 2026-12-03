@@ -118,7 +118,7 @@ check('medium: spec flow without qa, on main', () => {
 
 check('lite: has its files, hard-only files removed', () => {
   for (const p of ['.claude/agents/coder.md', '.claude/agents/reviewer.md', '.claude/skills/spec/SKILL.md', 'docs/PLAN.md']) assert.ok(exists(lite, p), p);
-  for (const p of ['.claude/agents/planner.md', '.claude/agents/qa.md', '.claude/skills/run-stage', 'docs/SPEC.md', 'presets', 'init.mjs', 'test.mjs'])
+  for (const p of ['.claude/agents/planner.md', '.claude/agents/qa.md', '.claude/skills/run-stage', 'docs/SPEC.md', 'presets', 'init.mjs', 'test.mjs', 'LICENSE', 'README.ru.md', 'README.uk.md'])
     assert.ok(!exists(lite, p), p);
   assert.match(fs.readFileSync(path.join(lite, 'docs/PLAN.md'), 'utf8'), /my-app/);
 });
@@ -147,6 +147,12 @@ check('hard: push origin main blocked', () => assert.equal(hook(hard, 'guard-git
 git(hard, 'switch', '-q', '-c', 'feat/fr-1-1-x');
 check('hard: feat without task id blocked', () => assert.equal(hook(hard, 'guard-git.mjs', bash("git commit -m 'feat: x'")), 2));
 check('hard: feat with task id allowed', () => assert.equal(hook(hard, 'guard-git.mjs', bash("git commit -m 'feat: x (S1-T1)'")), 0));
+check('commit subject: a heredoc of a later chained command is not the subject', () => {
+  assert.equal(hook(hard, 'guard-git.mjs', bash('git commit -q -m "docs: x" && gh pr create --body "$(cat <<\'EOF\'\n## What\nEOF\n)"')), 0);
+  assert.equal(hook(hard, 'guard-git.mjs', bash('git commit -m "$(cat <<\'EOF\'\nfeat: x (S1-T1)\nEOF\n)"')), 0);
+  assert.equal(hook(hard, 'guard-git.mjs', bash('git commit -m "$(cat <<\'EOF\'\nbad subject\nEOF\n)"')), 2);
+  assert.equal(hook(hard, 'guard-git.mjs', bash('git commit -F - <<\'EOF\'\nbad subject\nEOF')), 2);
+});
 check('hard: push own branch allowed', () => assert.equal(hook(hard, 'guard-git.mjs', bash('git push -u origin HEAD')), 0));
 check('rules follow the target repo (cd lite from a hard session)', () =>
   assert.equal(hook(hard, 'guard-git.mjs', bash(`cd "${lite}" && git commit -m 'feat: x'`)), 0));
@@ -378,6 +384,26 @@ if (run('rustfmt', ['--version'], { shell: true }).status === 0) {
 } else {
   console.log('skip format-lint .rs tests (rustfmt not installed)');
 }
+
+// Translations keep the same structure as README.md: heading levels in order, code blocks, <details>, table rows, links
+// to the other languages. A forgotten section or a stale translation fails here.
+check('README translations match README.md in structure', () => {
+  const shape = (f) => {
+    const text = fs.readFileSync(path.join(src, f), 'utf8');
+    const outside = text.split(/^```.*$/m).filter((_, i) => i % 2 === 0).join('\n'); // drop code block bodies
+    return {
+      headings: (outside.match(/^#{1,6} /gm) || []).map((h) => h.trim()).join(' '),
+      codeBlocks: (text.match(/^```/gm) || []).length,
+      details: (text.match(/<details>/g) || []).length,
+      tableRows: (outside.match(/^\|/gm) || []).length,
+    };
+  };
+  const en = shape('README.md');
+  for (const f of ['README.ru.md', 'README.uk.md']) {
+    assert.deepEqual(shape(f), en, f);
+    for (const other of ['README.md', 'README.ru.md', 'README.uk.md'].filter((o) => o !== f)) assert.match(read(src, f), new RegExp(`\\]\\(${other.replace('.', '\\.')}\\)`), `${f} links ${other}`);
+  }
+});
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `\n${failed} failed` : '\nall passed');
