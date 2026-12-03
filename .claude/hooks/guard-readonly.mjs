@@ -7,8 +7,9 @@ const READ_ONLY_AGENTS = ['reviewer', 'qa'];
 
 const { agent_type, tool_input = {} } = readInput();
 if (!READ_ONLY_AGENTS.includes(agent_type)) process.exit(0);
-// Quoted text (node -e scripts, grep patterns, messages) is not a command.
-const cmd = String(tool_input.command || '').replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
+// Quotes are dropped but their text is kept, so `bash -c "git commit"` or `"rm" x` are still seen. Errs on the safe
+// side: a quoted `>` (e.g. in a grep pattern) also counts as a redirect.
+const cmd = String(tool_input.command || '').replace(/["']/g, '');
 const deny = (what) => block(`Blocked: the ${agent_type} agent is read-only (${what}). Report it instead; the coder makes changes.`);
 
 const GIT_WRITE = /\bgit\s+(-C\s+\S+\s+)?(add|commit|push|pull|merge|rebase|reset|restore|checkout|switch|stash|tag|cherry-pick|revert|rm|mv|apply|am|clean|init|config)\b/;

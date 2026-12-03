@@ -144,7 +144,10 @@ check('rules follow the target repo (cd lite from a hard session)', () =>
 check('rules follow the target repo (git -C lite from a hard session)', () =>
   assert.equal(hook(hard, 'guard-git.mjs', bash(`git -C "${lite}" commit -m 'feat: x'`)), 0));
 
-check('git --output (writes a file) blocked', () => assert.equal(hook(hard, 'guard-git.mjs', bash('git diff --output=x.patch')), 2));
+check('git --output and its prefixes (write a file) blocked, --oneline allowed', () => {
+  for (const c of ['git diff --output=x.patch', 'git diff --out=x', 'git log --outp x']) assert.equal(hook(hard, 'guard-git.mjs', bash(c)), 2, c);
+  assert.equal(hook(hard, 'guard-git.mjs', bash('git log --oneline -5')), 0);
+});
 
 // AI attribution choice
 check('attribution off (default): settings hide it, CLAUDE.md forbids it', () => {
@@ -250,11 +253,14 @@ check('secrets: jq .key allowed, server.key blocked', () => {
   assert.equal(sec(bash('cat server.key')), 2);
 });
 check('secrets: .venv/ and env/ in .gitignore do not block the virtualenv', () => {
-  fs.appendFileSync(path.join(hard, '.gitignore'), '.venv/\nenv/\nsecrets/\n');
+  fs.appendFileSync(path.join(hard, '.gitignore'), '.venv/\nenv/\nsecrets/\n.envrc\n');
   assert.equal(sec(bash('.venv/bin/python -m pytest')), 0);
   assert.equal(sec(bash('env/bin/pip list')), 0);
   assert.equal(sec(bash('cat secrets/db.txt')), 2);
+  assert.equal(sec(bash('cat .envrc')), 2);
 });
+check('secrets: message stripping only applies to git commit (quoted heredoc trick outside a commit is seen)', () =>
+  assert.equal(sec(bash('echo "<<A\n" && cat .env && echo "\nA"')), 2));
 
 // guard-readonly: reviewer and qa subagents cannot change files or git state through the shell
 const ro = (agent_type, command) => hook(hard, 'guard-readonly.mjs', { agent_type, ...bash(command) });
@@ -263,7 +269,7 @@ check('readonly: qa/reviewer may read and run tests', () => {
     assert.equal(ro('qa', c), 0, c);
 });
 check('readonly: qa/reviewer cannot commit, branch, redirect, delete or install', () => {
-  for (const c of ['git commit -m x', 'git branch new', 'echo x > a.txt', 'sed -i s/a/b/ f', 'rm -rf dist', 'pnpm add zod', 'Remove-Item x'])
+  for (const c of ['git commit -m x', 'git branch new', 'echo x > a.txt', 'sed -i s/a/b/ f', 'rm -rf dist', 'pnpm add zod', 'Remove-Item x', 'bash -c "git commit -m x"', '"rm" -rf dist'])
     assert.equal(ro('reviewer', c), 2, c);
 });
 check('readonly: main session and coder unaffected', () => {

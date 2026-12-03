@@ -9,8 +9,8 @@ const DEFAULTS = [
   '.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', '*.keystore',
   'id_rsa*', 'id_ed25519*', 'credentials.json', 'secrets.json',
 ];
-// Whole words only: `.venv/`, `monkey/` or `tokenizer/` are not secrets.
-const GITIGNORE_HINT = /(^|[\/._*-])(env|keys?|pem|secrets?|credentials?|tokens?|p12|pfx)([\/._*-]|$)/i;
+// Substring match on purpose (catches `.envrc`, `apikey.txt`); virtualenv folders are the known false positive.
+const GITIGNORE_HINT = /env|key|pem|secret|credential|token|p12|pfx/i;
 const VIRTUALENV = /^\/?\.?(venv|env)\/?$/i; // Python virtualenv folders (`env/` included)
 
 function globToRegex(glob) {
@@ -71,9 +71,12 @@ const ENV_DUMP = [
 ];
 
 if ((tool_name === 'Bash' || tool_name === 'PowerShell') && typeof tool_input.command === 'string') {
-  // Commit messages may mention ".env" or "printenv": drop message text (-m values, heredoc bodies, PowerShell
-  // here-strings) before scanning. Everything else, including commands chained after git, is checked.
-  const cmd = tool_input.command
+  // Commit messages may mention ".env" or "printenv": in a `git commit` command, drop message text (-m values,
+  // heredoc bodies, PowerShell here-strings) before scanning. Everything else, including commands chained after
+  // git, is checked. ponytail: regex, not a shell lexer - a crafted quote/heredoc mix can still hide text; the
+  // hooks guard against accidents (see README "Limits of the safety hooks").
+  const raw = tool_input.command;
+  const cmd = !/\bgit\s+(-C\s+\S+\s+)?commit\b/.test(raw) ? raw : raw
     .replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1\s*(?=\n|$)/g, ' $2')
     .replace(/@'[\s\S]*?'@|@"[\s\S]*?"@/g, ' ')
     .replace(/(\s(?:-m|--message)[ =]\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*')/g, '$1""');
