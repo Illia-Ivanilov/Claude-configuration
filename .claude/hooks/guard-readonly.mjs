@@ -9,18 +9,19 @@ const { agent_type, tool_input = {} } = readInput();
 if (!READ_ONLY_AGENTS.includes(agent_type)) process.exit(0);
 // Quotes are dropped but their text is kept, so `bash -c "git commit"` or `"rm" x` are still seen. Errs on the safe
 // side: a quoted `>` (e.g. in a grep pattern) also counts as a redirect.
-// A quoted `git -C "a b"` path becomes one token first, so the subcommand after it is still found.
-const cmd = String(tool_input.command || '')
-  .replace(/(-C\s+)("[^"]*"|'[^']*')/g, '$1X')
-  .replace(/["']/g, '');
+// Two views of the command, denied if either matches: quotes dropped, and quoted `-C "a b"` paths collapsed into one
+// token first (so the git subcommand after them is found). Collapsing alone could hide text that sits in quotes.
+const raw = String(tool_input.command || '');
+const views = [raw, raw.replace(/(-C\s+)("[^"]*"|'[^']*')/g, '$1X')].map((c) => c.replace(/["']/g, ''));
+const matches = (re) => views.some((c) => re.test(c));
 // git plus any global options before the subcommand: -C <dir>, -c <key=value>, --git-dir=..., --no-pager, ...
 const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+`;
 const deny = (what) => block(`Blocked: the ${agent_type} agent is read-only (${what}). Report it instead; the coder makes changes.`);
 
 const GIT_WRITE = new RegExp(GIT + '(add|commit|push|pull|merge|rebase|reset|restore|checkout|switch|stash|tag|cherry-pick|revert|rm|mv|apply|am|clean|init|config)\\b');
-if (GIT_WRITE.test(cmd)) deny('git command that changes the repository');
-const branch = cmd.match(new RegExp(GIT + 'branch\\b([^|;&\\n]*)'));
-if (branch && branch[1].split(/\s+/).some((t) => t && (!t.startsWith('-') || /^(-[dDmMcCf]|--(delete|move|copy|force))$/.test(t)))) {
+if (matches(GIT_WRITE)) deny('git command that changes the repository');
+const branchArgs = views.map((c) => c.match(new RegExp(GIT + 'branch\\b([^|;&\\n]*)'))?.[1] ?? '').join(' ');
+if (branchArgs.split(/\s+/).some((t) => t && (!t.startsWith('-') || /^(-[dDmMcCf]|--(delete|move|copy|force))$/.test(t)))) {
   deny('git branch that creates, renames or deletes a branch');
 }
 
@@ -32,4 +33,4 @@ const SHELL_WRITE = [
   /\b(npm|pnpm|yarn|bun)\s+(i|install|add|remove|rm|uninstall|update|up)\b/,
   /\bcargo\s+(add|remove|update|install|fmt(?![^|;&\n]*--check))\b/,
 ];
-if (SHELL_WRITE.some((re) => re.test(cmd))) deny('shell command that writes or deletes files');
+if (SHELL_WRITE.some(matches)) deny('shell command that writes or deletes files');

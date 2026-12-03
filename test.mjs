@@ -269,7 +269,7 @@ check('readonly: qa/reviewer may read and run tests', () => {
     assert.equal(ro('qa', c), 0, c);
 });
 check('readonly: qa/reviewer cannot commit, branch, redirect, delete or install', () => {
-  for (const c of ['git commit -m x', 'git branch new', 'echo x > a.txt', 'sed -i s/a/b/ f', 'rm -rf dist', 'pnpm add zod', 'Remove-Item x', 'bash -c "git commit -m x"', '"rm" -rf dist', 'git -C "a b" commit -m x', 'git -c user.name=x commit -m y', 'git --no-pager branch -D x'])
+  for (const c of ['git commit -m x', 'git branch new', 'echo x > a.txt', 'sed -i s/a/b/ f', 'rm -rf dist', 'pnpm add zod', 'Remove-Item x', 'bash -c "git commit -m x"', '"rm" -rf dist', 'git -C "a b" commit -m x', 'git -c user.name=x commit -m y', 'git --no-pager branch -D x', 'grep -C "3; git commit -m x" f'])
     assert.equal(ro('reviewer', c), 2, c);
 });
 check('readonly: main session and coder unaffected', () => {
