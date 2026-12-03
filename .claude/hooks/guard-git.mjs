@@ -37,8 +37,8 @@ const NAMES = rules.protected.join('|') || '(?!)'; // (?!) never matches: nothin
 const PROTECTED = new RegExp(`^(${NAMES})$`);
 const currentBranch = () => sh('git rev-parse --abbrev-ref HEAD', dir);
 
-// git diff/log are allowlisted with any arguments; --output would let them write files.
-if (has(/\bgit\b[^|;&\n]*\s--output(=|\s)/)) block('Blocked: git --output writes a file. Print to stdout instead.');
+// git diff/log are allowlisted with any arguments; --output (or a prefix git accepts, like --out=) writes files.
+if (has(/\bgit\b[^|;&\n]*\s--ou(t(p(u(t)?)?)?)?(=|\s|$)/)) block('Blocked: git --output writes a file. Print to stdout instead.');
 if (has(/--no-verify\b/)) block('Blocked: --no-verify skips checks. Fix the problem instead.');
 if (has(/\bgit\s+(-C\s+\S+\s+)?reset\s+.*--hard/)) block('Blocked: git reset --hard destroys work. Ask the user.');
 if (has(/\bgit\s+(-C\s+\S+\s+)?clean\s+(-\w*f|--force)/)) block('Blocked: git clean -f deletes untracked files. Ask the user.');
