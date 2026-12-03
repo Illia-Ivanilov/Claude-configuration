@@ -34,9 +34,9 @@ function template(name) {
   run('git', ['commit', '-q', '-m', 'template'], { cwd: dir });
   return dir;
 }
-function install(preset, profile = 'web') {
-  const dir = template(preset + profile);
-  const r = run('node', ['init.mjs', preset, '--profile=' + profile], { cwd: dir, input: 'my-app\ny\nn\n' }); // name, fresh git, no /spec
+function install(preset, profile = 'web', attribution = 'off') {
+  const dir = template(preset + profile + attribution);
+  const r = run('node', ['init.mjs', preset, '--profile=' + profile, '--attribution=' + attribution], { cwd: dir, input: 'my-app\ny\nn\n' }); // name, fresh git, no /spec
   assert.equal(r.status, 0, r.stderr);
   return dir;
 }
@@ -144,6 +144,25 @@ check('rules follow the target repo (cd lite from a hard session)', () =>
 check('rules follow the target repo (git -C lite from a hard session)', () =>
   assert.equal(hook(hard, 'guard-git.mjs', bash(`git -C "${lite}" commit -m 'feat: x'`)), 0));
 
+check('git --output (writes a file) blocked', () => assert.equal(hook(hard, 'guard-git.mjs', bash('git diff --output=x.patch')), 2));
+
+// AI attribution choice
+check('attribution off (default): settings hide it, CLAUDE.md forbids it', () => {
+  assert.deepEqual(JSON.parse(read(hard, '.claude/settings.json')).attribution, { commit: '', pr: '' });
+  assert.match(read(hard, 'CLAUDE.md'), /carry no AI attribution/);
+  assert.equal(JSON.parse(read(hard, '.claude/template.json')).aiAttribution, false);
+});
+check('attribution on: Claude Code defaults kept, guard-git allows the trailer, for every preset', () => {
+  for (const preset of ['lite', 'medium', 'hard']) {
+    const d = install(preset, 'web', 'on');
+    assert.ok(!('attribution' in JSON.parse(read(d, '.claude/settings.json'))), preset);
+    assert.match(read(d, 'CLAUDE.md'), /keep the AI attribution/, preset);
+    assert.equal(JSON.parse(read(d, '.claude/template.json')).aiAttribution, true, preset);
+    if (preset !== 'lite') git(d, 'switch', '-q', '-c', 'chore/x');
+    assert.equal(hook(d, 'guard-git.mjs', bash('git commit -m "chore: x" -m "Co-Authored-By: Claude <noreply@anthropic.com>"')), 0, preset);
+  }
+});
+
 check('medium: commit on main blocked', () => assert.equal(hook(medium, 'guard-git.mjs', bash("git commit -m 'feat: x'")), 2));
 git(medium, 'switch', '-q', '-c', 'feat/x');
 check('medium: feat without task id allowed on a branch', () => assert.equal(hook(medium, 'guard-git.mjs', bash("git commit -m 'feat: x'")), 0));
@@ -156,7 +175,7 @@ fs.mkdirSync(path.join(repo, '.claude/agents'), { recursive: true });
 fs.writeFileSync(path.join(repo, '.gitignore'), 'dist/\n');
 fs.writeFileSync(path.join(repo, '.mcp.json'), JSON.stringify({ mcpServers: { mine: { type: 'http', url: 'http://localhost' } } }));
 fs.writeFileSync(path.join(repo, '.claude/agents/mine.md'), 'my agent');
-const into = (preset, input) => run('node', [path.join(tpl, 'init.mjs'), preset, '--profile=web', '--into', repo], { input });
+const into = (preset, input) => run('node', [path.join(tpl, 'init.mjs'), preset, '--profile=web', '--attribution=off', '--into', repo], { input });
 
 check('--into: first install adds files and merges .gitignore/.mcp.json', () => {
   const r = into('lite', 'proj\ny\nn\n'); // name, apply, no /spec
@@ -189,7 +208,7 @@ check('--into: second run is a no-op and defaults to the installed preset', () =
 check('--into: rust profile config files belong to the project (an edited rustfmt.toml survives an update)', () => {
   const repoRs = path.join(tmp, 'existing-rs');
   fs.mkdirSync(repoRs);
-  const intoRs = (input) => run('node', [path.join(tpl, 'init.mjs'), 'lite', '--profile=rust', '--into', repoRs], { input });
+  const intoRs = (input) => run('node', [path.join(tpl, 'init.mjs'), 'lite', '--profile=rust', '--attribution=off', '--into', repoRs], { input });
   let r = intoRs('proj\ny\nn\n'); // name, apply, no /spec
   assert.equal(r.status, 0, r.stderr);
   assert.ok(exists(repoRs, 'rustfmt.toml') && exists(repoRs, '.github/workflows/ci.yml') && exists(repoRs, '.cargo/config.toml'));
@@ -222,6 +241,36 @@ check('secrets: rg allowed, rg -uu blocked', () => {
 check('secrets: Select-String -Recurse blocked', () =>
   assert.equal(sec({ tool_name: 'PowerShell', tool_input: { command: 'Get-ChildItem -Recurse | Select-String API_KEY' } }), 2));
 
+check('secrets: a command chained after git is still checked', () => assert.equal(sec(bash('git status && cat .env')), 2));
+check('secrets: commit message mentioning .env and printenv allowed', () =>
+  assert.equal(sec(bash('git add -A && git commit -m "chore: ignore .env, no printenv"')), 0));
+check('secrets: heredoc that writes .env blocked', () => assert.equal(sec(bash('cat <<EOF > .env\nA=1\nEOF')), 2));
+check('secrets: jq .key allowed, server.key blocked', () => {
+  assert.equal(sec(bash("jq '.key' a.json")), 0);
+  assert.equal(sec(bash('cat server.key')), 2);
+});
+check('secrets: .venv/ and env/ in .gitignore do not block the virtualenv', () => {
+  fs.appendFileSync(path.join(hard, '.gitignore'), '.venv/\nenv/\nsecrets/\n');
+  assert.equal(sec(bash('.venv/bin/python -m pytest')), 0);
+  assert.equal(sec(bash('env/bin/pip list')), 0);
+  assert.equal(sec(bash('cat secrets/db.txt')), 2);
+});
+
+// guard-readonly: reviewer and qa subagents cannot change files or git state through the shell
+const ro = (agent_type, command) => hook(hard, 'guard-readonly.mjs', { agent_type, ...bash(command) });
+check('readonly: qa/reviewer may read and run tests', () => {
+  for (const c of ['git diff develop...HEAD', 'git log --oneline -5', 'git branch --show-current', 'pnpm test 2>&1 | tail -20', 'cargo fmt --check'])
+    assert.equal(ro('qa', c), 0, c);
+});
+check('readonly: qa/reviewer cannot commit, branch, redirect, delete or install', () => {
+  for (const c of ['git commit -m x', 'git branch new', 'echo x > a.txt', 'sed -i s/a/b/ f', 'rm -rf dist', 'pnpm add zod', 'Remove-Item x'])
+    assert.equal(ro('reviewer', c), 2, c);
+});
+check('readonly: main session and coder unaffected', () => {
+  assert.equal(hook(hard, 'guard-readonly.mjs', bash('git commit -m x')), 0);
+  assert.equal(ro('coder', 'rm -rf dist'), 0);
+});
+
 // stop-check picks the package manager from the lockfile (none = npm)
 check('stop-check: runs npm scripts in an npm project and blocks on failure', () => {
   const dir = path.join(tmp, 'npm');
@@ -232,6 +281,22 @@ check('stop-check: runs npm scripts in an npm project and blocks on failure', ()
   const r = run('node', [path.join(hard, '.claude/hooks/stop-check.mjs')], { input: '{}', env: { ...env, CLAUDE_PROJECT_DIR: dir } });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /"npm run typecheck" failed/);
+});
+
+check('stop-check: an unchanged tree after a green run is not checked again', () => {
+  const dir = path.join(tmp, 'npm-cache');
+  const mark = path.join(tmp, 'npm-cache-runs');
+  fs.mkdirSync(dir);
+  run('git', ['init', '-q'], { cwd: dir });
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { typecheck: `node -e "require('fs').appendFileSync(process.env.MARK, 'x')"` } }));
+  fs.writeFileSync(path.join(dir, 'a.ts'), '');
+  const go = () => run('node', [path.join(hard, '.claude/hooks/stop-check.mjs')], { input: '{}', env: { ...env, CLAUDE_PROJECT_DIR: dir, MARK: mark } });
+  assert.equal(go().status, 0);
+  assert.equal(go().status, 0);
+  assert.equal(fs.readFileSync(mark, 'utf8'), 'x', 'second run skipped');
+  fs.writeFileSync(path.join(dir, 'a.ts'), 'export {};');
+  assert.equal(go().status, 0);
+  assert.equal(fs.readFileSync(mark, 'utf8'), 'xx', 'a change runs the checks again');
 });
 
 // Rust stop-check. The real cargo may not be installed, so the CARGO env var points at node: `node clippy ...` exits 1,
@@ -278,7 +343,12 @@ check('stop-check: both stacks run (JS passes, Rust in src-tauri fails)', () => 
 // format-lint for .rs needs the real rustfmt
 if (run('rustfmt', ['--version'], { shell: true }).status === 0) {
   const rs = rustProject('fmt');
-  const fmt = (file) => hook(rs, 'format-lint.mjs', { tool_input: { file_path: file } });
+  // The Rust project has no .claude/hooks of its own: run the installed template's hook against it.
+  const fmt = (file) =>
+    run('node', [path.join(hard, '.claude/hooks/format-lint.mjs')], {
+      input: JSON.stringify({ tool_input: { file_path: file } }),
+      env: { ...env, CLAUDE_PROJECT_DIR: rs },
+    }).status;
   check('format-lint: rustfmt formats a .rs file', () => {
     const f = path.join(rs, 'src/main.rs');
     fs.writeFileSync(f, 'fn main(){let x=1;}\n');

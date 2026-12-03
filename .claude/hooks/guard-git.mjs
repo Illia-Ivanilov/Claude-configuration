@@ -37,6 +37,8 @@ const NAMES = rules.protected.join('|') || '(?!)'; // (?!) never matches: nothin
 const PROTECTED = new RegExp(`^(${NAMES})$`);
 const currentBranch = () => sh('git rev-parse --abbrev-ref HEAD', dir);
 
+// git diff/log are allowlisted with any arguments; --output would let them write files.
+if (has(/\bgit\b[^|;&\n]*\s--output(=|\s)/)) block('Blocked: git --output writes a file. Print to stdout instead.');
 if (has(/--no-verify\b/)) block('Blocked: --no-verify skips checks. Fix the problem instead.');
 if (has(/\bgit\s+(-C\s+\S+\s+)?reset\s+.*--hard/)) block('Blocked: git reset --hard destroys work. Ask the user.');
 if (has(/\bgit\s+(-C\s+\S+\s+)?clean\s+(-\w*f|--force)/)) block('Blocked: git clean -f deletes untracked files. Ask the user.');
@@ -67,7 +69,7 @@ if (PROTECTED.test(branch) && has(/\bgit\s+(-C\s+\S+\s+)?(commit|merge|cherry-pi
 }
 
 if (has(/\bgit\s+(-C\s+\S+\s+)?commit\b/)) {
-  if (/co-authored-by:[^\n]*(claude|anthropic)|noreply@anthropic\.com|generated with[^\n]*claude/i.test(cmd)) {
+  if (!rules.aiAttribution && /co-authored-by:[^\n]*(claude|anthropic)|noreply@anthropic\.com|generated with[^\n]*claude/i.test(cmd)) {
     block('Blocked: no AI attribution in commits (no Co-Authored-By: Claude / "Generated with Claude Code"). Remove that line.');
   }
   let subject;
