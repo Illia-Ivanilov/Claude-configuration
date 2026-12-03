@@ -9,13 +9,18 @@ const { agent_type, tool_input = {} } = readInput();
 if (!READ_ONLY_AGENTS.includes(agent_type)) process.exit(0);
 // Quotes are dropped but their text is kept, so `bash -c "git commit"` or `"rm" x` are still seen. Errs on the safe
 // side: a quoted `>` (e.g. in a grep pattern) also counts as a redirect.
-const cmd = String(tool_input.command || '').replace(/["']/g, '');
+// A quoted `git -C "a b"` path becomes one token first, so the subcommand after it is still found.
+const cmd = String(tool_input.command || '')
+  .replace(/(-C\s+)("[^"]*"|'[^']*')/g, '$1X')
+  .replace(/["']/g, '');
+// git plus any global options before the subcommand: -C <dir>, -c <key=value>, --git-dir=..., --no-pager, ...
+const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+`;
 const deny = (what) => block(`Blocked: the ${agent_type} agent is read-only (${what}). Report it instead; the coder makes changes.`);
 
-const GIT_WRITE = /\bgit\s+(-C\s+\S+\s+)?(add|commit|push|pull|merge|rebase|reset|restore|checkout|switch|stash|tag|cherry-pick|revert|rm|mv|apply|am|clean|init|config)\b/;
+const GIT_WRITE = new RegExp(GIT + '(add|commit|push|pull|merge|rebase|reset|restore|checkout|switch|stash|tag|cherry-pick|revert|rm|mv|apply|am|clean|init|config)\\b');
 if (GIT_WRITE.test(cmd)) deny('git command that changes the repository');
-const branch = cmd.match(/\bgit\s+(-C\s+\S+\s+)?branch\b([^|;&\n]*)/);
-if (branch && branch[2].split(/\s+/).some((t) => t && (!t.startsWith('-') || /^(-[dDmMcCf]|--(delete|move|copy|force))$/.test(t)))) {
+const branch = cmd.match(new RegExp(GIT + 'branch\\b([^|;&\\n]*)'));
+if (branch && branch[1].split(/\s+/).some((t) => t && (!t.startsWith('-') || /^(-[dDmMcCf]|--(delete|move|copy|force))$/.test(t)))) {
   deny('git branch that creates, renames or deletes a branch');
 }
 
