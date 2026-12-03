@@ -3,6 +3,7 @@
 //   Rust (Cargo.toml in the root or in src-tauri/): cargo clippy -D warnings, then cargo test.
 // A failing check = exit 2, so Claude keeps working and fixes it. Running out of time or a missing tool only warns:
 // a cold first build must not look like a real error.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -20,6 +21,24 @@ const cargo = process.env.CARGO || 'cargo';
 const status = spawnSync('git status --porcelain -uall', { cwd: root, shell: true, encoding: 'utf8' });
 const changedFiles = (status.stdout || '').split(/\r?\n/).map((l) => l.trim());
 const changed = (re) => changedFiles.some((l) => re.test(l));
+
+// Skip when the working tree is exactly as it was at the last fully green run (e.g. a turn that only answered a
+// question). The fingerprint is the diff against HEAD plus the contents of untracked files; kept inside .git/.
+const gitDir = spawnSync('git rev-parse --absolute-git-dir', { cwd: root, shell: true, encoding: 'utf8' }).stdout?.trim();
+const okFile = gitDir && path.join(gitDir, 'claude-stop-check-ok');
+const hash = crypto.createHash('sha256');
+hash.update(spawnSync('git', ['diff', 'HEAD', '--binary'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 }).stdout || '');
+for (const l of changedFiles.filter((l) => l.startsWith('??'))) {
+  const f = l.slice(3).replace(/^"|"$/g, '');
+  hash.update(f);
+  try {
+    hash.update(fs.readFileSync(path.join(root, f)));
+  } catch {
+    // unreadable or vanished: name only
+  }
+}
+const fingerprint = hash.digest('hex');
+if (okFile && fs.existsSync(okFile) && fs.readFileSync(okFile, 'utf8') === fingerprint) process.exit(0);
 
 const steps = []; // { label, cwd, cmd, args } (args: run without a shell) or { label, cwd, cmd } (shell command line)
 try {
@@ -57,4 +76,6 @@ for (const s of steps) {
     block(`"${s.label}" failed. Fix it before finishing:\n${out.slice(-3000)}`);
   }
 }
+// Only a run where every step really passed is remembered (a timeout or missing tool = not checked).
+if (okFile && !warnings.length) fs.writeFileSync(okFile, fingerprint);
 if (warnings.length) process.stdout.write(JSON.stringify({ systemMessage: `Stop check: ${warnings.join('; ')}` }) + '\n');

@@ -11,11 +11,12 @@ Reusable Claude Code setup for spec-driven projects (TypeScript by default, Rust
 | `.claude/skills/spec` | `/spec [idea]` – interviews you in rounds (with suggested answers) until there is enough to build, then writes `docs/SPEC.md` (lite: `docs/PLAN.md`) and fills `CLAUDE.md` |
 | `.claude/skills/run-stage` | `/run-stage <stage\|ID>` – runs the whole plan → code → qa → review loop with human checkpoints |
 | `.claude/skills/prepare-mr` | `/prepare-mr [--create]` – checks, commit/diff validation, MR/PR text |
-| `.claude/hooks/guard-secrets.mjs` | Blocks reading/writing `.env*` and keys, commands that dump env vars, and recursive searches that would read `.env` (`grep -r`, `rg -uu`, `Select-String -Recurse`, …) |
+| `.claude/hooks/guard-secrets.mjs` | Blocks reading/writing `.env*` and keys, commands that dump env vars, and recursive searches that would read `.env` (`grep -r`, `rg -uu`, `Select-String -Recurse`, …). Commit message text is ignored, commands chained after `git` are checked |
+| `.claude/hooks/guard-readonly.mjs` | Keeps the `reviewer` and `qa` subagents read-only in the shell: no git commands that change the repo, no redirects into files, `rm`/`mv`/`sed -i`/`Remove-Item`, no package installs |
 | `.claude/hooks/guard-git.mjs` | Blocks `reset --hard`, `clean -f`, rebase, force push, commits/pushes on protected branches (incl. `push origin HEAD`); enforces Conventional Commits + `(Sx-Ty)` task id. Rules come from the repo the command targets (`cd …`/`git -C …`) |
 | `.claude/hooks/format-lint.mjs` | After edits: Prettier + ESLint `--fix` (no-op until installed); `.rs` files with `rustfmt` |
-| `.claude/hooks/stop-check.mjs` | Before finishing a turn, for every stack whose files changed: `typecheck` + `test:fast`/`test` scripts (package manager of the lockfile), and for Rust `cargo clippy -D warnings` + `cargo test`. A failing check blocks; a timeout or a missing tool only warns (`STOP_CHECK_BUDGET_MS`, default 270000, caps the total time) |
-| `.claude/settings.json` | Wires the hooks, denies `.env` reads, enables the TypeScript LSP plugin |
+| `.claude/hooks/stop-check.mjs` | Before finishing a turn, for every stack whose files changed: `typecheck` + `test:fast`/`test` scripts (package manager of the lockfile), and for Rust `cargo clippy -D warnings` + `cargo test`. A failing check blocks; a timeout or a missing tool only warns (`STOP_CHECK_BUDGET_MS`, default 270000, caps the total time). A green result is remembered (fingerprint of the diff and untracked files, in `.git/`), so an unchanged tree is not checked again. After one blocked stop the next one passes (`stop_hook_active`), so Claude gets one round to fix a failure, not an endless loop |
+| `.claude/settings.json` | Wires the hooks, denies reading/editing `.env` and key files, allows read-only `git diff`/`git log` (`--output` is blocked by `guard-git`), enables the TypeScript LSP plugin |
 | `.mcp.json` | Context7 MCP server (current library docs for the agents; free, no key needed) |
 | `.claude/template.json` | Written on install: preset and template version, used by `--into` updates |
 | `docs/` | `SPEC.md` stub, `tasks/`, `decisions.md`, `questions.md`, `guidelines/` |
@@ -57,7 +58,7 @@ cd my-project
 node init.mjs
 ```
 
-`init.mjs` asks for the preset (or pass it: `node init.mjs lite`), the project name and whether to start a fresh git history (default: yes for a plain clone of this repo, no for a repo made from the template). It applies the preset, deletes itself, `test.mjs` and `presets/`, and makes the first commit on `main` (hard: then switches to a new `develop` branch). Finally it offers to start Claude Code with `/spec`, which interviews you and writes the spec; you can run `/spec` again later to fill gaps.
+`init.mjs` asks for the preset (or pass it: `node init.mjs lite`), whether commits and PRs may carry AI attribution (`--attribution=on|off`, default off), the project name and whether to start a fresh git history (default: yes for a plain clone of this repo, no for a repo made from the template). It applies the preset, deletes itself, `test.mjs` and `presets/`, and makes the first commit on `main` (hard: then switches to a new `develop` branch). Finally it offers to start Claude Code with `/spec`, which interviews you and writes the spec; you can run `/spec` again later to fill gaps.
 
 Then:
 
@@ -77,6 +78,14 @@ Run it from a clone of this template; the template itself is not changed. It sho
 - Project files (`CLAUDE.md`, `docs/`, `.gitattributes`, and the Rust profile's `rust-toolchain.toml`, `rustfmt.toml`, `.cargo/`, `.github/`) are only created if missing. `.gitignore` and `.mcp.json` get missing entries merged in.
 - The installed preset is remembered in `.claude/template.json`, so a later `git pull` here + `node init.mjs --into ../my-repo` updates it (pass another preset to switch).
 - Nothing is committed in the target: review with `git diff` and commit yourself. Put personal settings in `.claude/settings.local.json` – `settings.json` is overwritten on update.
+
+## AI attribution
+
+Off (default): `settings.json` hides Claude Code's `Co-Authored-By` trailer and PR footer, `guard-git` blocks commits that contain them, and `CLAUDE.md` says so. On: Claude Code's defaults stay, `guard-git` allows them (`"aiAttribution": true` in `.claude/hooks/git-rules.json`), and `CLAUDE.md` asks to keep them. The choice is stored in `.claude/template.json` and reused by `--into` updates; switching an existing project does not touch its `CLAUDE.md`, so edit that line yourself.
+
+## Limits of the safety hooks
+
+The hooks parse command lines with regular expressions: they stop accidents, not a determined bypass (for example `node -e` reading a file by a built-up name). The `deny` rules are the same kind of guard (`rm -rf` is denied, `rm -fr` is not). For a real boundary use Claude Code's sandbox (`"sandbox": { "enabled": true }` in `settings.local.json`). It works on macOS, Linux and WSL2, not on native Windows, so the template does not turn it on.
 
 ## Context7
 

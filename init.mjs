@@ -33,6 +33,8 @@ if (intoAt >= 0 && !args[intoAt + 1]) fail('Usage: node init.mjs [preset] --into
 const into = intoAt >= 0 ? path.resolve(args[intoAt + 1]) : null;
 const presetArg = args.find((a, i) => !a.startsWith('--') && (intoAt < 0 || i !== intoAt + 1));
 const profileArg = args.find((a) => a.startsWith('--profile='))?.slice(10);
+const attributionArg = args.find((a) => a.startsWith('--attribution='))?.slice(14);
+if (attributionArg && !/^(on|off)$/.test(attributionArg)) fail('Usage: --attribution=on|off');
 
 function fail(msg) {
   console.error(msg);
@@ -80,6 +82,27 @@ async function chooseProfile(def) {
   return PROFILES[a] ? a : Object.keys(PROFILES)[Number(a) - 1] || fail(`Unknown profile "${a}".`);
 }
 
+// AI attribution in commits and PRs: off (default) hides Claude Code's Co-Authored-By trailer and PR footer, and
+// guard-git blocks them; on keeps Claude Code's defaults.
+async function chooseAttribution(def) {
+  if (attributionArg) return attributionArg === 'on';
+  return yes(await ask('Allow AI attribution in commits and PRs (Co-Authored-By: Claude, "Generated with Claude Code")?', def ? 'y' : 'n'));
+}
+const ATTRIBUTION_OFF_LINE = '- Commits and PR descriptions carry no AI attribution: no `Co-Authored-By: Claude`, no "Generated with Claude Code" lines. The author is the human git user.';
+const ATTRIBUTION_ON_LINE = '- Commits and PR descriptions keep the AI attribution of Claude Code (the `Co-Authored-By` trailer and the "Generated with Claude Code" line); do not remove it.';
+
+function applyAttribution(dir) {
+  const sp = path.join(dir, '.claude/settings.json');
+  const s = JSON.parse(fs.readFileSync(sp, 'utf8'));
+  delete s.attribution; // Claude Code's defaults add the trailer and the PR line
+  fs.writeFileSync(sp, JSON.stringify(s, null, 4) + '\n');
+  const rp = path.join(dir, '.claude/hooks/git-rules.json');
+  const rules = fs.existsSync(rp) ? JSON.parse(fs.readFileSync(rp, 'utf8')) : {};
+  fs.writeFileSync(rp, JSON.stringify({ ...rules, aiAttribution: true }) + '\n');
+  const cp = path.join(dir, 'CLAUDE.md');
+  if (fs.existsSync(cp)) fs.writeFileSync(cp, fs.readFileSync(cp, 'utf8').replace(ATTRIBUTION_OFF_LINE, ATTRIBUTION_ON_LINE));
+}
+
 // A profile removes what does not fit the project type (the template itself is the `web` profile) and may add
 // plugins, allow rules, .gitignore lines and files: everything under profiles/<name>/ is copied over the template.
 function applyProfile(dir, profile) {
@@ -110,7 +133,7 @@ function applyProfile(dir, profile) {
 }
 
 // Turns `dir` (a copy of this template) into the final file set of `preset` + `profile`.
-function build(dir, preset, profile, name, version) {
+function build(dir, preset, profile, name, version, aiAttribution) {
   const overlay = path.join(dir, 'presets', preset);
   if (fs.existsSync(overlay)) {
     const removeFile = path.join(overlay, 'remove.txt');
@@ -120,13 +143,14 @@ function build(dir, preset, profile, name, version) {
     fs.cpSync(overlay, dir, { recursive: true });
   }
   applyProfile(dir, profile);
+  if (aiAttribution) applyAttribution(dir);
   for (const p of TEMPLATE_ONLY) fs.rmSync(path.join(dir, p), { recursive: true, force: true });
   for (const f of files(dir).filter((f) => /\.(md|json|mjs)$/.test(f))) {
     const p = path.join(dir, f);
     const text = fs.readFileSync(p, 'utf8');
     if (text.includes('{{PROJECT_NAME}}')) fs.writeFileSync(p, text.replaceAll('{{PROJECT_NAME}}', name));
   }
-  fs.writeFileSync(path.join(dir, '.claude/template.json'), JSON.stringify({ preset, profile, version }, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, '.claude/template.json'), JSON.stringify({ preset, profile, aiAttribution, version }, null, 2) + '\n');
 }
 
 function offerSpec(dir, doc) {
@@ -144,6 +168,7 @@ if (!into) {
   // ---- New project from this clone (or from GitHub "Use this template") ----
   const preset = await choosePreset('lite');
   const profile = await chooseProfile('web');
+  const aiAttribution = await chooseAttribution(false);
   const name = await ask('Project name', path.basename(root));
   // A plain clone still points at the template repo: start fresh. A repo made with "Use this template" is already yours.
   const fromTemplateRepo = /Claude-configuration(\.git)?$/i.test(sh('git remote get-url origin', root));
@@ -152,7 +177,7 @@ if (!into) {
   const startSpec = yes(await ask('Start Claude now to describe the project and write the spec (/spec)?', 'y'));
   rl.close();
 
-  build(root, preset, profile, name, version);
+  build(root, preset, profile, name, version, aiAttribution);
   fs.writeFileSync(path.join(root, 'README.md'), `# ${name}\n`);
 
   if (freshGit) {
@@ -183,12 +208,13 @@ try {
 if (installed) console.log(`Found ${installed.preset} preset (template ${installed.version}); this template is ${version}.`);
 const preset = await choosePreset(installed?.preset || 'lite');
 const profile = await chooseProfile(installed?.profile || 'web');
+const aiAttribution = await chooseAttribution(installed?.aiAttribution ?? false);
 const firstInstall = !fs.existsSync(path.join(into, 'CLAUDE.md'));
 const name = firstInstall ? await ask('Project name', path.basename(into)) : path.basename(into);
 
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-config-'));
 fs.cpSync(root, stage, { recursive: true, filter: (p) => !/[\\/](\.git|node_modules)([\\/]|$)/.test(p.slice(root.length)) });
-build(stage, preset, profile, name, version);
+build(stage, preset, profile, name, version, aiAttribution);
 
 // Files the template knows about in any preset: only these may be deleted from the target.
 const known = new Set([...files(root), ...Object.keys(PRESETS).flatMap((p) => files(path.join(root, 'presets', p)))]);

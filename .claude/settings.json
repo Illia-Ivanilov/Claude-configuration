@@ -7,32 +7,38 @@
             "Bash(pnpm test:*)",
             "Bash(pnpm dev)",
             "Bash(git status:*)",
-            "Bash(git diff)",
-            "Bash(git diff --stat)",
-            "Bash(git diff --staged)",
-            "Bash(git log --oneline)",
+            "Bash(git diff:*)",
+            "Bash(git log:*)",
             "Bash(git branch)",
             "Bash(git branch --show-current)",
             "PowerShell(pnpm lint)",
             "PowerShell(pnpm typecheck)",
             "PowerShell(pnpm test:*)",
             "PowerShell(git status:*)",
-            "PowerShell(git diff)",
-            "PowerShell(git diff --stat)",
-            "PowerShell(git diff --staged)",
-            "PowerShell(git log --oneline)",
+            "PowerShell(git diff:*)",
+            "PowerShell(git log:*)",
             "mcp__context7__*"
         ],
         "deny": [
-            "Read(./.env)",
-            "Read(./.env.local)",
+            "Read(**/.env)",
+            "Read(**/.env.local)",
+            "Read(**/.env.*.local)",
+            "Read(**/.env.production)",
+            "Read(**/*.pem)",
+            "Read(**/*.key)",
+            "Edit(**/.env)",
+            "Edit(**/.env.local)",
+            "Edit(**/.env.*.local)",
+            "Edit(**/.env.production)",
             "Bash(git push --force:*)",
             "Bash(git push -f:*)",
             "Bash(rm -rf:*)"
         ]
     },
-    "attribution": { "commit": "", "pr": "" },
-    "includeCoAuthoredBy": false,
+    "attribution": {
+        "commit": "",
+        "pr": ""
+    },
     "hooks": {
         "PreToolUse": [
             {
@@ -50,6 +56,10 @@
                     {
                         "type": "command",
                         "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-git.mjs\""
+                    },
+                    {
+                        "type": "command",
+                        "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-readonly.mjs\""
                     }
                 ]
             }

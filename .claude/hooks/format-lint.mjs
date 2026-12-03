@@ -58,6 +58,6 @@ if (prettier) {
 
 const eslint = lintExt.includes(ext) ? bin('eslint') : null;
 if (eslint) {
-  const r = run(eslint, ['--fix', file]);
+  const r = run(eslint, ['--fix', '--cache', '--cache-location', 'node_modules/.cache/eslint/', file]);
   if (r.status === 1) block(`ESLint errors in ${file}, please fix:\n${(r.stdout || r.stderr || '').slice(0, 2500)}`);
 }

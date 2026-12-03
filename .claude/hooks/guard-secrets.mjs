@@ -9,14 +9,18 @@ const DEFAULTS = [
   '.env', '.env.*', '*.pem', '*.key', '*.p12', '*.pfx', '*.keystore',
   'id_rsa*', 'id_ed25519*', 'credentials.json', 'secrets.json',
 ];
-const GITIGNORE_HINT = /env|key|pem|secret|credential|token|p12|pfx/i;
+// Whole words only: `.venv/`, `monkey/` or `tokenizer/` are not secrets.
+const GITIGNORE_HINT = /(^|[\/._*-])(env|keys?|pem|secrets?|credentials?|tokens?|p12|pfx)([\/._*-]|$)/i;
+const VIRTUALENV = /^\/?\.?(venv|env)\/?$/i; // Python virtualenv folders (`env/` included)
 
 function globToRegex(glob) {
   const isDir = glob.endsWith('/');
   const body = glob.replace(/^\//, '').replace(/\/$/, '')
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
     .replace(/\*\*/g, '\u0000')
+    .replace(/(^|\/)\*/g, '$1\u0001') // a leading `*` needs at least one char: `*.key` must not match `jq .key`
     .replace(/\*/g, '[^/]*')
+    .replace(/\u0001/g, '[^/]+')
     .replace(/\?/g, '[^/]')
     .replace(/\u0000/g, '.*');
   return new RegExp('(^|/)' + body + (isDir ? '(/|$)' : '$'), 'i');
@@ -29,7 +33,7 @@ function loadPatterns() {
     for (const raw of text.split(/\r?\n/)) {
       const line = raw.trim();
       if (!line || line.startsWith('#') || line.startsWith('!')) continue;
-      if (GITIGNORE_HINT.test(line)) list.push(line);
+      if (GITIGNORE_HINT.test(line) && !VIRTUALENV.test(line)) list.push(line);
     }
   } catch {
     // no .gitignore yet - defaults only
@@ -67,9 +71,13 @@ const ENV_DUMP = [
 ];
 
 if ((tool_name === 'Bash' || tool_name === 'PowerShell') && typeof tool_input.command === 'string') {
-  const cmd = tool_input.command;
-  // git commit/add never print file contents; commit messages may mention ".env"
-  if (!/^\s*(cd [^&;]+&&\s*)?git\s+(commit|add|status|log)\b/.test(cmd)) {
+  // Commit messages may mention ".env" or "printenv": drop message text (-m values, heredoc bodies, PowerShell
+  // here-strings) before scanning. Everything else, including commands chained after git, is checked.
+  const cmd = tool_input.command
+    .replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1\s*(?=\n|$)/g, ' $2')
+    .replace(/@'[\s\S]*?'@|@"[\s\S]*?"@/g, ' ')
+    .replace(/(\s(?:-m|--message)[ =]\s*)(?:"(?:[^"\\]|\\.)*"|'[^']*')/g, '$1""');
+  {
     candidates.push(...cmd.split(/[\s;&|<>()=,]+/).filter(Boolean));
     if (ENV_DUMP.some((re) => re.test(cmd))) {
       block(
