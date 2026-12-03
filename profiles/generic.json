@@ -10,7 +10,7 @@
   "removeMarketplaces": ["impeccable", "googlechrome"],
   "removeAllow": ["pnpm "],
   "removeText": [", mcp__plugin_playwright_playwright__*"],
-  "removeLines": ["^\\s*\\d*\\.?\\s*-?\\s*UI requirements only", "^- \\*\\*TypeScript LSP\\*\\*", "^- TypeScript `strict`"],
+  "removeLines": ["^\\s*\\d*\\.?\\s*-?\\s*UI requirements only", "^- \\*\\*TypeScript LSP\\*\\*", "^- TypeScript `strict`", "^- TypeScript: "],
   "replace": [
     ["pnpm install", "{{INSTALL_COMMAND}}"],
     ["pnpm dev", "{{DEV_COMMAND}}"],

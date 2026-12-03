@@ -5,6 +5,7 @@
 **A Claude Code setup for spec-driven projects: subagents, skills, safety hooks and doc templates, in one command.**
 
 [![template-test](https://github.com/Illia-Ivanilov/Claude-configuration/actions/workflows/template-test.yml/badge.svg)](https://github.com/Illia-Ivanilov/Claude-configuration/actions/workflows/template-test.yml)
+[![Release](https://img.shields.io/github/v/release/Illia-Ivanilov/Claude-configuration)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/github/license/Illia-Ivanilov/Claude-configuration)](LICENSE)
 ![Node.js 20+](https://img.shields.io/badge/node-%E2%89%A520-339933?logo=nodedotjs&logoColor=white)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
@@ -170,6 +171,7 @@ Per preset in `.claude/hooks/git-rules.json`: `protected` branches (default `mai
 - **Add a preset**: create `presets/<name>/` with the files that differ and an optional `remove.txt`, then add a line to `PRESETS` in `init.mjs`.
 - **Add a profile**: create `profiles/<name>.json` (what to remove, add or replace) and optionally `profiles/<name>/` with files to copy over the template.
 - **Test**: `node test.mjs` installs every preset and profile into a temp folder, tests `--into`, checks every hook and that the three READMEs have the same structure. CI runs it on every PR.
+- **Release**: add the changes to `CHANGELOG.md` under a new version, merge, then tag `vX.Y.Z` on `main` and publish a GitHub release. `--into` shows projects the installed and the current version.
 - **Translations**: change `README.md`, `README.ru.md` and `README.uk.md` in the same PR.
 
 Requirements: Node.js 20+ and git. No dependencies.

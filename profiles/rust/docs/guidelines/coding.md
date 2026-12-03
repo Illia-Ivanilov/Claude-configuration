@@ -10,4 +10,7 @@
 - Dependencies: prefer `std` and crates already in `Cargo.lock`; ask before adding a crate. Keep the default features off unless needed (binary size).
 - Windows GUI/tray apps: `#![windows_subsystem = "windows"]` in release builds; log to a file, not to the console.
 - Names: English, descriptive, standard Rust casing. Comments explain why, not what.
-- Before publishing, add `cargo-deny` (licenses, advisories) and `cargo-dist` (installer, releases); not part of the default checks.
+- No silently dropped errors: `let _ = fallible();` and `.ok()` on a `Result` need a comment saying why ignoring is right; `unwrap_or_default()` must not hide a failure the caller should see.
+- Integer conversions that can lose data use `TryFrom`/`try_into()`, not `as`.
+- Async code: no blocking calls (file, registry, `std::thread::sleep`) on the runtime, and no `Mutex` guard held across `.await`.
+- CI runs `cargo audit` (known vulnerabilities). Before publishing, add `cargo-deny` (licenses, banned crates) and `cargo-dist` (installer, releases).

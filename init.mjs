@@ -20,7 +20,7 @@ const PROFILES = Object.fromEntries(
   fs.readdirSync(path.join(root, 'profiles')).filter((f) => f.endsWith('.json'))
     .map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(root, 'profiles', f), 'utf8')).description]),
 );
-const TEMPLATE_ONLY = ['presets', 'profiles', 'init.mjs', 'test.mjs', 'README.md', 'README.ru.md', 'README.uk.md', 'LICENSE', '.github/workflows/template-test.yml'];
+const TEMPLATE_ONLY = ['presets', 'profiles', 'init.mjs', 'test.mjs', 'README.md', 'README.ru.md', 'README.uk.md', 'LICENSE', 'CHANGELOG.md', '.github/workflows/template-test.yml'];
 // Belong to the project after the first install: never overwritten (.gitignore/.mcp.json get missing entries merged in).
 // Includes the config files a profile adds (Rust toolchain/format settings, CI): the project tunes them.
 const OWNED = /^(CLAUDE\.md|docs\/.*|\.gitignore|\.gitattributes|\.mcp\.json|rust-toolchain\.toml|rustfmt\.toml|\.cargo\/.*|\.github\/.*)$/;
@@ -165,7 +165,8 @@ function offerSpec(dir, doc) {
   console.log(`Next: run \`claude\` in ${dir} and type /spec – it interviews you and writes ${doc} and CLAUDE.md.`);
 }
 
-const version = sh('git rev-parse --short HEAD', root) || 'unknown';
+// Release tag (v1.2.0), or tag + commits since it (v1.2.0-3-gabc1234), or the bare hash when there is no tag yet.
+const version = sh('git describe --tags --always', root) || 'unknown';
 const specDoc = (preset) => (preset === 'lite' ? 'docs/PLAN.md' : 'docs/SPEC.md');
 
 if (!into) {
@@ -209,7 +210,10 @@ try {
 } catch {
   // first install
 }
-if (installed) console.log(`Found ${installed.preset} preset (template ${installed.version}); this template is ${version}.`);
+if (installed) {
+  console.log(`Found ${installed.preset} preset (template ${installed.version}); this template is ${version}.`);
+  if (installed.version !== version) console.log(`What changed: ${path.join(root, 'CHANGELOG.md')}`);
+}
 const preset = await choosePreset(installed?.preset || 'lite');
 const profile = await chooseProfile(installed?.profile || 'web');
 const aiAttribution = await chooseAttribution(installed?.aiAttribution ?? false);

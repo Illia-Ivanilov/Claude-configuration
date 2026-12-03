@@ -1,6 +1,8 @@
 # Coding guidelines
 
 - TypeScript `strict`. No `any` (use `unknown` + schema parse). No non-null `!` without a comment.
+- TypeScript: every promise is awaited or returned (no floating promises); no `as` casts to silence the compiler (narrow or parse instead); `switch` over a union ends with an exhaustiveness check (`x satisfies never`).
+- Errors are never swallowed: no empty `catch`; a `catch` either handles the error, adds context and rethrows, or turns it into the API error shape. No `?? []` / `|| ''` defaults that hide a failed call.
 - Validate all external input with schemas (API bodies, third-party responses, model output, env).
 - Business logic in a framework-free core package (pure, testable). Route handlers: parse → call core → return. Workers: jobs call core.
 - API errors have one shape, e.g. `{ code, message, details? }`; every user-data query is filtered by owner.

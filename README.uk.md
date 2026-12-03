@@ -5,6 +5,7 @@
 **Налаштування Claude Code для проєктів за специфікацією: субагенти, скіли, захисні хуки та шаблони документів однією командою.**
 
 [![template-test](https://github.com/Illia-Ivanilov/Claude-configuration/actions/workflows/template-test.yml/badge.svg)](https://github.com/Illia-Ivanilov/Claude-configuration/actions/workflows/template-test.yml)
+[![Release](https://img.shields.io/github/v/release/Illia-Ivanilov/Claude-configuration)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/github/license/Illia-Ivanilov/Claude-configuration)](LICENSE)
 ![Node.js 20+](https://img.shields.io/badge/node-%E2%89%A520-339933?logo=nodedotjs&logoColor=white)
 ![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
@@ -170,6 +171,7 @@ node init.mjs --into ../my-repo          # або: node init.mjs medium --into .
 - **Новий пресет**: створіть `presets/<назва>/` з відмінними файлами та необов'язковим `remove.txt`, потім додайте рядок у `PRESETS` в `init.mjs`.
 - **Новий профіль**: створіть `profiles/<назва>.json` (що прибрати, додати або замінити) і за потреби `profiles/<назва>/` з файлами, які копіюються поверх шаблону.
 - **Тести**: `node test.mjs` ставить кожен пресет і профіль у тимчасову теку, перевіряє `--into`, усі хуки та однакову структуру трьох README. CI запускає його на кожному PR.
+- **Реліз**: опишіть зміни в `CHANGELOG.md` під новою версією, змержте, потім поставте тег `vX.Y.Z` на `main` і опублікуйте реліз на GitHub. `--into` показує проєктам встановлену й поточну версію.
 - **Переклади**: змінюйте `README.md`, `README.ru.md` і `README.uk.md` в одному PR.
 
 Вимоги: Node.js 20+ і git. Залежностей немає.
