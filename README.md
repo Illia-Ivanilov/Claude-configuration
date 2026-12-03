@@ -1,57 +1,27 @@
+<div align="center">
+
 # Claude configuration
 
-Reusable Claude Code setup for spec-driven projects (TypeScript by default, Rust and generic profiles): subagents, skills, safety hooks and doc templates. Extracted from a real project (Next.js + pnpm monorepo) and made project-agnostic.
+**A Claude Code setup for spec-driven projects: subagents, skills, safety hooks and doc templates, in one command.**
 
-## What's inside
+[![template-test](https://github.com/Illia-Ivanilov/Claude-configuration/actions/workflows/template-test.yml/badge.svg)](https://github.com/Illia-Ivanilov/Claude-configuration/actions/workflows/template-test.yml)
+[![License: MIT](https://img.shields.io/github/license/Illia-Ivanilov/Claude-configuration)](LICENSE)
+![Node.js 20+](https://img.shields.io/badge/node-%E2%89%A520-339933?logo=nodedotjs&logoColor=white)
+![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-ready-D97757?logo=claude&logoColor=white)](https://code.claude.com/docs)
+[![Use this template](https://img.shields.io/badge/Use_this_template-2ea44f?logo=github&logoColor=white)](https://github.com/Illia-Ivanilov/Claude-configuration/generate)
 
-| Path | Purpose |
-|------|---------|
-| `CLAUDE.md` | Project instructions template – `/spec` fills the `{{…}}` placeholders. Holds the single **check command** all agents and skills use |
-| `.claude/agents/` | `planner` (opus) → `coder` (sonnet) → `qa` (sonnet) → `reviewer` (opus) |
-| `.claude/skills/spec` | `/spec [idea]` – interviews you in rounds (with suggested answers) until there is enough to build, then writes `docs/SPEC.md` (lite: `docs/PLAN.md`) and fills `CLAUDE.md` |
-| `.claude/skills/run-stage` | `/run-stage <stage\|ID>` – runs the whole plan → code → qa → review loop with human checkpoints |
-| `.claude/skills/prepare-mr` | `/prepare-mr [--create]` – checks, commit/diff validation, MR/PR text |
-| `.claude/hooks/guard-secrets.mjs` | Blocks reading/writing `.env*` and keys, commands that dump env vars, and recursive searches that would read `.env` (`grep -r`, `rg -uu`, `Select-String -Recurse`, …). Commit message text is ignored, commands chained after `git` are checked |
-| `.claude/hooks/guard-readonly.mjs` | Keeps the `reviewer` and `qa` subagents read-only in the shell: no git commands that change the repo, no redirects into files, `rm`/`mv`/`sed -i`/`Remove-Item`, no package installs |
-| `.claude/hooks/guard-git.mjs` | Blocks `reset --hard`, `clean -f`, rebase, force push, commits/pushes on protected branches (incl. `push origin HEAD`); enforces Conventional Commits + `(Sx-Ty)` task id. Rules come from the repo the command targets (`cd …`/`git -C …`) |
-| `.claude/hooks/format-lint.mjs` | After edits: Prettier + ESLint `--fix` (no-op until installed); `.rs` files with `rustfmt` |
-| `.claude/hooks/stop-check.mjs` | Before finishing a turn, for every stack whose files changed: `typecheck` + `test:fast`/`test` scripts (package manager of the lockfile), and for Rust `cargo clippy -D warnings` + `cargo test`. A failing check blocks; a timeout or a missing tool only warns (`STOP_CHECK_BUDGET_MS`, default 270000, caps the total time). A green result is remembered (fingerprint of the diff and untracked files, in `.git/`), so an unchanged tree is not checked again. After one blocked stop the next one passes (`stop_hook_active`), so Claude gets one round to fix a failure, not an endless loop |
-| `.claude/settings.json` | Wires the hooks, denies reading/editing `.env` and key files, allows read-only `git diff`/`git log` (`--output` is blocked by `guard-git`), enables the TypeScript LSP plugin |
-| `.mcp.json` | Context7 MCP server (current library docs for the agents; free, no key needed) |
-| `.claude/template.json` | Written on install: preset and template version, used by `--into` updates |
-| `docs/` | `SPEC.md` stub, `tasks/`, `decisions.md`, `questions.md`, `guidelines/` |
-| `init.mjs` / `test.mjs` | Preset installer / template self-test (both removed from new projects) |
-| `.github/workflows/template-test.yml` | Runs `node test.mjs` on Ubuntu and Windows with Node 20 for pushes to `main` and PRs (removed from new projects) |
+**English** · [Русский](README.ru.md) · [Українська](README.uk.md)
 
-## Presets
+</div>
 
-| Preset | For | What you get |
-|--------|-----|--------------|
-| `lite` | portfolio, landing, small apps | `coder` + `reviewer`, `/spec` → short `docs/PLAN.md`, commits on `main` allowed, no task ids, no stages |
-| `medium` | spec-driven, solo or small team | `/spec` → full SPEC, stages, `planner` → `coder` → `reviewer` (no qa), `/run-stage`, `/prepare-mr`, `feat/*` branches into protected `main`, no task ids, no `develop` |
-| `hard` | spec-driven projects, teams | `/spec` → full SPEC with requirement IDs, stages, 4 agents, `/run-stage`, `/prepare-mr`, protected `main`/`develop`, `(Sx-Ty)` in commits |
+## Why
 
-The repo root is the `hard` preset; `presets/lite/` and `presets/medium/` are overlays (files copied over the root, `remove.txt` lists what to delete). Git rules per preset live in `.claude/hooks/git-rules.json` (`protected` branches, `requireTaskId`; defaults: `main`/`master`/`develop`, `true`).
+Claude Code is strong at writing code and weak at staying inside a process: it guesses scope, mixes tasks into one commit, skips tests and happily reads `.env`. This template gives every project the same guard rails: a spec written from an interview, small planned tasks, one commit per task with its tests, an independent review, and hooks that block risky commands before they run.
 
-## Profiles (project type)
+It was extracted from a real project (Next.js + pnpm monorepo), made project-agnostic, and covers TypeScript, Rust and any other stack.
 
-Independent of the preset: the preset sets process strictness, the profile sets the project type. Chosen by `init.mjs` (or `--profile=<name>`) and stored in `.claude/template.json`.
-
-| Profile | For | What you get |
-|---------|-----|--------------|
-| `web` (default) | websites, web apps | TypeScript + pnpm commands, `typescript-lsp`, impeccable, frontend-design, modern-web-guidance, Playwright check in `qa`, GitHub Actions CI (`--if-present` lint/typecheck/test, `pnpm audit --prod`; does nothing until `pnpm-lock.yaml` exists; needs `packageManager` in `package.json`) |
-| `rust` | Rust, Windows-first (tray apps, CLI, services) | `cargo fmt`/`clippy -D warnings`/`test` as the check command, `rust-analyzer-lsp`, `rust-toolchain.toml`, `rustfmt.toml` (edition), static-CRT `.cargo/config.toml`, a `windows-latest` GitHub Actions CI, Rust guidelines, `target/` ignored; no web plugins |
-| `generic` | anything else | no stack or UI plugins; `{{INSTALL_COMMAND}}`/`{{DEV_COMMAND}}`/`{{CHECK_COMMAND}}` in `CLAUDE.md` are filled by `/spec`; no CI (add a workflow that runs the check command) |
-
-The repo root is the `web` profile; `profiles/<name>.json` lists what another profile removes, adds or replaces (plugins, marketplaces, permissions, `.gitignore` lines, text lines), and the files in `profiles/<name>/` are copied over the template. Add a profile: create the JSON (and the folder) and run `node test.mjs`.
-
-**Rust toolchain on Windows** (installed by hand, not by the template): `rustup` with the `stable-x86_64-pc-windows-msvc` host, Visual Studio Build Tools 2022 ("Desktop development with C++" + Windows 11 SDK), and `rustup component add rustfmt clippy rust-analyzer`. A Dev Drive for `CARGO_HOME` and `target/` and a Defender exclusion speed up builds a lot. Run `cargo build` once at the start: a cold build of big crates (such as `windows`) is slow, and the Stop hook only warns on a timeout.
-
-**Projects with two stacks** (e.g. Tauri: `package.json` + `Cargo.toml`): use the `web` profile; the hooks detect the stacks themselves, so the Stop hook runs the JS checks and the Rust checks (root or `src-tauri/`).
-
-## Use in a new project
-
-Either click **Use this template** on GitHub (new repo with a clean history), clone it and run `node init.mjs`, or:
+## Quick start
 
 ```bash
 git clone https://github.com/Illia-Ivanilov/Claude-configuration.git my-project
@@ -59,13 +29,82 @@ cd my-project
 node init.mjs
 ```
 
-`init.mjs` asks for the preset (or pass it: `node init.mjs lite`), whether commits and PRs may carry AI attribution (`--attribution=on|off`, default off), the project name and whether to start a fresh git history (default: yes for a plain clone of this repo, no for a repo made from the template). It applies the preset, deletes itself, `test.mjs` and `presets/`, and makes the first commit on `main` (hard: then switches to a new `develop` branch). Finally it offers to start Claude Code with `/spec`, which interviews you and writes the spec; you can run `/spec` again later to fill gaps.
+Or click **Use this template** on GitHub, clone your new repo and run `node init.mjs` there.
 
-Then:
+`init.mjs` asks for the preset, the profile, whether commits may carry AI attribution, the project name and whether to start a fresh git history. It applies your choices, removes the template-only files, makes the first commit on `main` (hard: then switches to `develop`) and offers to start Claude Code with `/spec`, which interviews you and writes the spec.
 
-1. Review the spec `/spec` wrote and commit it (hard: from a `chore/*` branch – Claude may not commit on `main`/`develop`).
-2. Rust project? Choose the `rust` profile. Another non-web stack? Choose `generic`; `/spec` fills the commands and **check command** in `CLAUDE.md`. Add your language-server plugin to `settings.json`.
-3. `prepare-mr --create` opens the MR/PR with `glab` or `gh`, depending on the remote.
+Then review the spec and commit it (hard: from a `chore/*` branch). In `medium` and `hard`, continue with `/run-stage 0`; in `lite`, ask Claude for the first item of `docs/PLAN.md`.
+
+The preset, profile and attribution can also be passed as arguments: `node init.mjs hard --profile=rust --attribution=off`.
+
+## Presets
+
+The preset sets how strict the process is.
+
+| | `lite` | `medium` | `hard` |
+|---|---|---|---|
+| **For** | portfolio, landing, small apps | spec-driven, solo or small team | spec-driven, teams |
+| **Spec** | short `docs/PLAN.md` | full `docs/SPEC.md`, stages | full SPEC with requirement IDs, stages |
+| **Agents** | coder, reviewer | planner, coder, reviewer | planner, coder, qa, reviewer |
+| **Skills** | `/spec` | `/spec`, `/run-stage`, `/prepare-mr` | `/spec`, `/run-stage`, `/prepare-mr` |
+| **Branches** | commits on `main` allowed | `feat/*` into protected `main` | `feat/*` into `develop`, protected `main`/`develop` |
+| **Task id in commits** | no | no | `(S1-T3)` required |
+
+## How it works
+
+The full `hard` flow. `medium` has no qa step; `lite` is only coder and reviewer.
+
+```mermaid
+flowchart LR
+    S["/spec<br/>interview → SPEC.md"] --> P["planner<br/>tasks per requirement"]
+    P --> A{{"you approve the plan"}}
+    A --> C["coder<br/>one task = one commit + tests"]
+    C -->|next task| C
+    C --> Q["qa<br/>acceptance criteria → tests"]
+    Q -->|gaps| C
+    Q --> R["reviewer<br/>whole branch"]
+    R -->|blockers| C
+    R --> M["/prepare-mr<br/>checks + MR text"]
+    M --> H{{"you merge"}}
+```
+
+`/run-stage <stage|ID>` drives this loop and stops at every checkpoint: plan approval, open questions, review results and the hand-off. Decisions that need you go to `docs/questions.md` in a fixed format (problem, options, recommendation, what is blocked); small ones go to `docs/decisions.md`.
+
+## Profiles
+
+The profile sets the project type, independent of the preset.
+
+| Profile | For | What you get |
+|---|---|---|
+| `web` (default) | websites, web apps | TypeScript + pnpm commands, `typescript-lsp`, UI design plugins (impeccable, frontend-design, modern-web-guidance), Playwright check in `qa`, GitHub Actions CI |
+| `rust` | Rust, Windows-first (tray apps, CLI, services) | `cargo fmt` / `clippy -D warnings` / `test` as the check command, `rust-analyzer-lsp`, toolchain and format files, static-CRT `.cargo/config.toml`, `windows-latest` CI |
+| `generic` | anything else | no stack or UI plugins; `/spec` fills the install, dev and check commands in `CLAUDE.md`; no CI |
+
+<details>
+<summary>Details: web CI, Rust toolchain on Windows, two-stack projects</summary>
+
+**Web CI** runs `lint`, `typecheck` and `test` with `--if-present`, then `pnpm audit --prod`. It does nothing until `pnpm-lock.yaml` exists, so it stays green during stage 0. It needs `packageManager` in `package.json` (`corepack use pnpm@latest` adds it).
+
+**Rust toolchain on Windows** is installed by hand: `rustup` with the `stable-x86_64-pc-windows-msvc` host, Visual Studio Build Tools 2022 ("Desktop development with C++" + Windows 11 SDK), and `rustup component add rustfmt clippy rust-analyzer`. A Dev Drive for `CARGO_HOME` and `target/` plus a Defender exclusion speed builds up a lot. Run `cargo build` once at the start: a cold build of big crates is slow, and the Stop hook only warns on a timeout.
+
+**Two stacks** (for example Tauri: `package.json` + `Cargo.toml`): use the `web` profile. The hooks detect the stacks themselves, so the Stop hook runs both the JS and the Rust checks (root or `src-tauri/`).
+
+</details>
+
+## Safety hooks
+
+Plain Node.js scripts in `.claude/hooks/`, wired in `.claude/settings.json`. A blocked call returns a reason to Claude, which then changes course.
+
+| Hook | When | What it does |
+|---|---|---|
+| `guard-secrets` | before any file or shell tool | Blocks reading or writing `.env*` (except `.env.example`) and key files, commands that print environment variables, and recursive searches that would read `.env` |
+| `guard-git` | before shell commands | Blocks `reset --hard`, `clean -f`, rebase, force push, `--no-verify`, commits and pushes on protected branches; enforces Conventional Commits and the task id. Rules come from the repo the command targets |
+| `guard-readonly` | before shell commands | Keeps the `reviewer` and `qa` subagents read-only: no git writes, file redirects, deletes or package installs |
+| `format-lint` | after edits | Prettier and ESLint `--fix` (once installed), `rustfmt` for `.rs`; a syntax error blocks |
+| `stop-check` | before Claude finishes a turn | Runs typecheck and tests (or `cargo clippy` + `cargo test`) for every stack whose files changed; a failure sends Claude back to fix it. Green results are remembered, so an unchanged tree is not checked twice |
+
+> [!IMPORTANT]
+> The hooks parse command lines with regular expressions. They stop accidents, not a determined bypass. For a real boundary, enable Claude Code's sandbox (`"sandbox": { "enabled": true }` in `.claude/settings.local.json`); it works on macOS, Linux and WSL2, not on native Windows, so the template leaves it off.
 
 ## Add to or update an existing repo
 
@@ -73,28 +112,68 @@ Then:
 node init.mjs --into ../my-repo          # or: node init.mjs medium --into ../my-repo
 ```
 
-Run it from a clone of this template; the template itself is not changed. It shows a plan (`+` add, `~` update, `-` remove) and asks before applying:
+Run it from a clone of this template. It shows a plan (`+` add, `~` update, `-` remove) and asks before applying. Nothing is committed in the target.
 
-- Template-managed files (`.claude/agents`, `skills`, `hooks`, `settings.json`) are added or updated to the template version. Files the template no longer has for this preset are removed; your own agents/skills are never touched.
-- Project files (`CLAUDE.md`, `docs/`, `.gitattributes`, and the Rust profile's `rust-toolchain.toml`, `rustfmt.toml`, `.cargo/`, `.github/`) are only created if missing. `.gitignore` and `.mcp.json` get missing entries merged in.
-- The installed preset is remembered in `.claude/template.json`, so a later `git pull` here + `node init.mjs --into ../my-repo` updates it (pass another preset to switch).
-- Nothing is committed in the target: review with `git diff` and commit yourself. Put personal settings in `.claude/settings.local.json` – `settings.json` is overwritten on update.
+- **Template-managed files** (`.claude/agents`, `skills`, `hooks`, `settings.json`) are updated to the template version. Your own agents and skills are never touched.
+- **Project files** (`CLAUDE.md`, `docs/`, `.gitattributes`, CI and the Rust config files) are only created if missing. `.gitignore` and `.mcp.json` get missing entries merged in.
+- **Your choices** (preset, profile, attribution) are stored in `.claude/template.json`, so `git pull` here plus the same command updates the project later.
 
-## AI attribution
+Put personal settings in `.claude/settings.local.json`: `settings.json` is overwritten on update.
 
-Off (default): `settings.json` hides Claude Code's `Co-Authored-By` trailer and PR footer, `guard-git` blocks commits that contain them, and `CLAUDE.md` says so. On: Claude Code's defaults stay, `guard-git` allows them (`"aiAttribution": true` in `.claude/hooks/git-rules.json`), and `CLAUDE.md` asks to keep them. The choice is stored in `.claude/template.json` and reused by `--into` updates; switching an existing project does not touch its `CLAUDE.md`, so edit that line yourself.
+## Configuration
 
-## Limits of the safety hooks
+### AI attribution
 
-The hooks parse command lines with regular expressions: they stop accidents, not a determined bypass (for example `node -e` reading a file by a built-up name). The `deny` rules are the same kind of guard (`rm -rf` is denied, `rm -fr` is not). For a real boundary use Claude Code's sandbox (`"sandbox": { "enabled": true }` in `settings.local.json`). It works on macOS, Linux and WSL2, not on native Windows, so the template does not turn it on.
+**Off** (default): `settings.json` hides Claude Code's `Co-Authored-By` trailer and PR footer, `guard-git` blocks commits that contain them, and `CLAUDE.md` says so. **On**: Claude Code's defaults stay, and `guard-git` allows them (`"aiAttribution": true` in `.claude/hooks/git-rules.json`). Switching an existing project with `--into` does not touch its `CLAUDE.md`; edit that line yourself.
 
-## Context7
+### Context7
 
-`.mcp.json` connects the free Context7 server without a key; Claude Code asks once to approve project MCP servers. For higher rate limits get a free key at context7.com and add `"headers": { "Authorization": "Bearer ${CONTEXT7_API_KEY}" }` to the `context7` entry, with `CONTEXT7_API_KEY` set in your environment (never in the file).
+`.mcp.json` connects the free [Context7](https://context7.com) server, which gives the agents current library docs. No key is needed; Claude Code asks once to approve project MCP servers. For higher rate limits add `"headers": { "Authorization": "Bearer ${CONTEXT7_API_KEY}" }` to the `context7` entry and set `CONTEXT7_API_KEY` in your environment, never in the file.
+
+### Git rules
+
+Per preset in `.claude/hooks/git-rules.json`: `protected` branches (default `main`, `master`, `develop`), `requireTaskId` (default `true`) and `aiAttribution`.
+
+## What's inside
+
+<details>
+<summary>File map</summary>
+
+| Path | Purpose |
+|---|---|
+| `CLAUDE.md` | Project instructions; `/spec` fills the `{{…}}` placeholders. Holds the single **check command** every agent and skill runs |
+| `.claude/agents/` | `planner` (opus), `coder` (sonnet), `qa` (sonnet), `reviewer` (opus) |
+| `.claude/skills/spec` | `/spec [idea]`: interviews you in rounds with suggested answers, then writes the spec and fills `CLAUDE.md` |
+| `.claude/skills/run-stage` | `/run-stage <stage\|ID>`: the plan → code → qa → review loop with human checkpoints |
+| `.claude/skills/prepare-mr` | `/prepare-mr [--create]`: checks, commit and diff-size validation, MR/PR text; `--create` opens it with `gh` or `glab` |
+| `.claude/hooks/` | The safety hooks above, plus `lib.mjs` |
+| `.claude/settings.json` | Hooks, permissions (deny for secrets, allow for read-only git and the check commands), plugins |
+| `.mcp.json` | Context7 MCP server |
+| `docs/` | `SPEC.md` stub, `tasks/`, `decisions.md`, `questions.md`, `guidelines/` |
+| `presets/`, `profiles/` | Overlays applied by `init.mjs` (template only) |
+| `init.mjs`, `test.mjs` | Installer and template self-test (template only) |
+
+</details>
+
+## FAQ
+
+**Does it work on Windows?** Yes, Windows is the main platform. The hooks understand PowerShell and Git Bash paths, and CI runs the self-test on Windows and Ubuntu.
+
+**Why does Claude refuse to commit on `main`?** In `medium` and `hard`, `main` (and `develop`) are protected: work happens on `feat/*` or `chore/*` branches and humans merge. Change `protected` in `git-rules.json` if you want otherwise.
+
+**Claude finished, but the Stop hook sent it back. Why?** A typecheck or test failed. Claude gets one round to fix it; after that the turn ends anyway, so it never loops forever. A timeout or a missing tool only warns.
+
+**Can I use only the hooks?** Yes: copy `.claude/hooks/` and the `hooks` block of `.claude/settings.json`. Node.js 20+ is the only requirement. Without a `git-rules.json`, `guard-git` uses the `hard` rules (protected `main`/`master`/`develop`, task id required); copy the one from `presets/lite` or `presets/medium` for looser rules.
 
 ## Changing the template
 
-- Add a preset: create `presets/<name>/` with the files that differ and an optional `remove.txt`, and add a line to `PRESETS` in `init.mjs`.
-- After changing presets, `init.mjs` or hooks, run `node test.mjs` (installs every preset into a temp folder, tests `--into` install/update, and checks every hook).
+- **Add a preset**: create `presets/<name>/` with the files that differ and an optional `remove.txt`, then add a line to `PRESETS` in `init.mjs`.
+- **Add a profile**: create `profiles/<name>.json` (what to remove, add or replace) and optionally `profiles/<name>/` with files to copy over the template.
+- **Test**: `node test.mjs` installs every preset and profile into a temp folder, tests `--into`, checks every hook and that the three READMEs have the same structure. CI runs it on every PR.
+- **Translations**: change `README.md`, `README.ru.md` and `README.uk.md` in the same PR.
 
-Requirements: Node.js 20+ and git (hooks and scripts are plain `.mjs`, no dependencies).
+Requirements: Node.js 20+ and git. No dependencies.
+
+## License
+
+[MIT](LICENSE) © Illia Ivanilov

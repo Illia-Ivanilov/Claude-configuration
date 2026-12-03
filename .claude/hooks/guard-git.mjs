@@ -72,13 +72,18 @@ if (has(/\bgit\s+(-C\s+\S+\s+)?commit\b/)) {
   if (!rules.aiAttribution && /co-authored-by:[^\n]*(claude|anthropic)|noreply@anthropic\.com|generated with[^\n]*claude/i.test(cmd)) {
     block('Blocked: no AI attribution in commits (no Co-Authored-By: Claude / "Generated with Claude Code"). Remove that line.');
   }
+  // Look from `git commit` on and take the message form that comes first, so a heredoc of a later chained command
+  // (e.g. `gh pr create --body "$(cat <<'EOF' ...`) is not read as the commit subject.
+  const part = cmd.slice(cmd.search(/\bgit\s+(-C\s+\S+\s+)?commit\b/));
+  const heredoc = part.match(/<<\s*['"]?(\w+)['"]?\r?\n([^\r\n]*)/);
+  const hereString = part.match(/@['"]\r?\n([^\r\n]*)/); // PowerShell -m @'...'@
+  const msg = part.match(/(?:-m|--message)[ =]\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/);
+  const msgText = msg && (msg[1] ?? msg[2] ?? '');
+  const first = [heredoc, hereString, msg].filter(Boolean).sort((a, b) => a.index - b.index)[0];
   let subject;
-  const heredoc = cmd.match(/<<\s*['"]?(\w+)['"]?\r?\n([^\r\n]*)/);
-  const hereString = cmd.match(/@['"]\r?\n([^\r\n]*)/); // PowerShell -m @'...'@
-  const msg = cmd.match(/(?:-m|--message)[ =]\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/);
-  if (heredoc) subject = heredoc[2].trim();
+  if (first === msg && !/<<|^@['"]/.test(msgText)) subject = msgText.split(/\r?\n/)[0].trim();
+  else if (heredoc && (first === heredoc || first === msg)) subject = heredoc[2].trim(); // -m "$(cat <<'EOF' ...)"
   else if (hereString) subject = hereString[1].trim();
-  else if (msg) subject = (msg[1] ?? msg[2] ?? '').split(/\r?\n/)[0].trim();
   if (subject) {
     const m = subject.match(/^(feat|fix|docs|chore|refactor|test|perf|build|ci|style|revert)(\([\w\-\/.]+\))?!?: \S/);
     if (!m) {
